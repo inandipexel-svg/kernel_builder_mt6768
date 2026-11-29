@@ -10,6 +10,7 @@ on:
       - test/stuff
       - oneui/lsm-4.19
       - astralis/selinux-force-permissive
+      - test/cgroup-backport
   workflow_dispatch:
     inputs:
       select_device:
@@ -738,6 +739,19 @@ jobs:
                 make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
             fi
         fi
+
+    - name: Report resolved cgroup configuration
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        echo "Resolved cgroup-related configuration after olddefconfig:"
+        grep -E '^(CONFIG_(CGROUP|MEMCG|CPUSETS|PSI|SCHED_TUNE)|# CONFIG_(CGROUP|MEMCG|CPUSETS|PSI|SCHED_TUNE))' out/.config | sort || true
+
+    - name: Upload resolved kernel configuration
+      uses: actions/upload-artifact@v6
+      with:
+        name: resolved-kernel-config-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/.config
+        if-no-files-found: error
 
     - name: Audit ZRAM multicomp build output
       if: env.ZRAM_MULTICOMP_AUDIT == 'true'
