@@ -751,6 +751,7 @@ jobs:
       with:
         name: resolved-kernel-config-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
         path: kernel_workspace/android-kernel/out/.config
+        include-hidden-files: true
         if-no-files-found: error
 
     - name: Audit ZRAM multicomp build output
