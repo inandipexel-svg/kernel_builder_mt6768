@@ -1,5 +1,6 @@
 name: Build Kernel
 # Cgroup backport validation rebuild after cpuset/memcontrol fixes.
+# Rebuild after CFS bandwidth MAX_BW/max_cfs_runtime fix.
 on:
   push:
     branches:
