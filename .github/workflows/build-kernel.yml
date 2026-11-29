@@ -9,6 +9,7 @@ on:
       - test/samsung-oem-tuning
       - test/stuff
       - oneui/lsm-4.19
+      - astralis/selinux-force-permissive
   workflow_dispatch:
     inputs:
       select_device:
