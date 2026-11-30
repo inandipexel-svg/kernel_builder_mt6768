@@ -559,6 +559,16 @@ jobs:
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=clang ${{ env.EXTRA_CMDS }} olddefconfig
         fi
 
+        # PSI IRQ pressure must survive Kconfig resolution on the Merlin target.
+        if [ "$DEVICE" = "merlin" ]; then
+            grep -qx 'CONFIG_PSI=y' out/.config || { echo "Merlin PSI was dropped by Kconfig"; exit 1; }
+            grep -qx 'CONFIG_IRQ_TIME_ACCOUNTING=y' out/.config || { echo "Merlin IRQ_TIME_ACCOUNTING was dropped by Kconfig"; exit 1; }
+            grep -q 'psi_account_irqtime(rq->curr, irq_delta)' kernel/sched/core.c || { echo "PSI IRQ accounting scheduler hook is missing"; exit 1; }
+            grep -q 'proc_create("pressure/irq"' kernel/sched/psi.c || { echo "PSI /proc/pressure/irq interface is missing"; exit 1; }
+            grep -q '.name = "irq.pressure"' kernel/cgroup/cgroup.c || { echo "cgroup irq.pressure interface is missing"; exit 1; }
+            echo "PASS: PSI and IRQ pressure interfaces are present and enabled"
+        fi
+
         # Verify the requested SPF state after Kconfig dependency resolution.
         if [ -n "${SPECULATIVE_PAGE_FAULT+x}" ]; then
             case "$SPECULATIVE_PAGE_FAULT" in
