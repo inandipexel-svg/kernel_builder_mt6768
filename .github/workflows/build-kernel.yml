@@ -727,6 +727,20 @@ jobs:
         fi
 
 
+        # Bootstrap generated kernel headers before starting the parallel build.
+        # bounds.h is produced by prepare and must exist before parallel compilation
+        # can consume page-flags-layout.h.
+        if [ "${{ env.USE_GCC }}" = "true" ]; then
+            make -j1 CC=gcc O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
+        else
+            make -j1 CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
+        fi
+        test -s out/include/generated/bounds.h || {
+            echo "::error::kernel prepare completed without generating out/include/generated/bounds.h"
+            exit 1
+        }
+        echo "PASS: serial prepare generated out/include/generated/bounds.h"
+
         if [ "${{ env.ENABLE_CCACHE }}" = "true" ]; then
             if [ "${{ env.USE_GCC }}" = "true" ]; then
                 make -j$(nproc --all) CC="ccache gcc" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
