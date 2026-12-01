@@ -362,6 +362,21 @@ jobs:
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$DAMON_CONFIG"
         fi
 
+        if [ "${MGLRU:-false}" = "true" ]; then
+            if [ "${KERNEL_ARCH}" != "arm64" ]; then
+                echo "MGLRU test profile requires an ARM64 target"
+                exit 1
+            fi
+            MGLRU_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_mglru.config"
+            if [ ! -s "$MGLRU_CONFIG" ] ||
+               ! grep -qx 'CONFIG_LRU_GEN=y' "$MGLRU_CONFIG"; then
+                echo "Missing or invalid MGLRU config fragment: $MGLRU_CONFIG"
+                exit 1
+            fi
+            ./scripts/kconfig/merge_config.sh -m -O out out/.config "$MGLRU_CONFIG"
+            echo "MGLRU test fragment: $MGLRU_CONFIG"
+        fi
+
         CONFIG_FILE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/.config"
 
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
@@ -628,6 +643,17 @@ jobs:
             echo "PASS: shared DAMON PADDR policies, LRU ordering and workingset integration are present"
         fi
 
+        if [ "${MGLRU:-false}" = "true" ]; then
+            grep -qx 'CONFIG_LRU_GEN=y' out/.config || { echo "MGLRU was requested but Kconfig disabled CONFIG_LRU_GEN"; exit 1; }
+            grep -qx 'CONFIG_MMU=y' out/.config || { echo "MGLRU requires MMU"; exit 1; }
+            grep -q 'lru_gen_pmd_entry' mm/vmscan.c || { echo "MGLRU PMD/PTE aging walker is missing"; exit 1; }
+            grep -q 'lru_gen_scan_mm_list' mm/vmscan.c || { echo "MGLRU address-space scanner is missing"; exit 1; }
+            grep -q 'lru_gen_isolate_pages' mm/vmscan.c || { echo "MGLRU reclaim isolation is missing"; exit 1; }
+            grep -q 'lru_gen_move_page_preserve_refs' include/linux/mm_inline.h || { echo "MGLRU no-swap generation rotation is missing"; exit 1; }
+            grep -q 'lru_gen_page_active' include/linux/mm_inline.h || { echo "MGLRU legacy active-state bridge is missing"; exit 1; }
+            grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
+            echo "PASS: MGLRU core, page-table aging, reclaim and legacy LRU hooks are present"
+        fi
 
         # Verify BBR Plus and its pacing qdisc after Kconfig dependency resolution.
         if [ -n "${TCP_BBRPLUS+x}" ]; then
@@ -717,6 +743,18 @@ jobs:
         cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
         test -s out/kernel/sched/fair.o
         test -s out/kernel/sched/core.o
+
+    - name: Audit MGLRU build objects
+      if: env.MGLRU == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        test -s out/mm/vmscan.o
+        test -s out/mm/swap.o
+        test -s out/mm/workingset.o
+        test -s out/mm/memcontrol.o
+        test -s out/kernel/fork.o
+        test -s out/kernel/sched/core.o
+        echo "PASS: MGLRU reclaim, swap, workingset, memcg and mm lifecycle objects compiled"
 
     - name: Check a kernel output files
       run: |
