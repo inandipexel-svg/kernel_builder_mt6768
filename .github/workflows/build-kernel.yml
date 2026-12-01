@@ -662,7 +662,9 @@ jobs:
             grep -q 'lru_gen_move_page_preserve_refs' include/linux/mm_inline.h || { echo "MGLRU no-swap generation rotation is missing"; exit 1; }
             grep -q 'lru_gen_page_active' include/linux/mm_inline.h || { echo "MGLRU legacy active-state bridge is missing"; exit 1; }
             grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
-            echo "PASS: MGLRU core, page-table aging, reclaim and legacy LRU hooks are present"
+            grep -q 'lru_gen_enabled_attr' mm/vmscan.c || { echo "MGLRU sysfs enabled status is missing"; exit 1; }
+            grep -q 'lru_gen_generations_attr' mm/vmscan.c || { echo "MGLRU generation metrics are missing"; exit 1; }
+            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks and read-only sysfs metrics are present"
         fi
 
         # Verify BBR Plus and its pacing qdisc after Kconfig dependency resolution.
