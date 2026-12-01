@@ -656,7 +656,9 @@ jobs:
             grep -qx 'CONFIG_MMU=y' out/.config || { echo "MGLRU requires MMU"; exit 1; }
             grep -q 'lru_gen_pmd_entry' mm/vmscan.c || { echo "MGLRU PMD/PTE aging walker is missing"; exit 1; }
             grep -q 'lru_gen_scan_mm_list' mm/vmscan.c || { echo "MGLRU address-space scanner is missing"; exit 1; }
-            grep -q 'lru_gen_isolate_pages' mm/vmscan.c || { echo "MGLRU reclaim isolation is missing"; exit 1; }
+            grep -q 'static unsigned long isolate_lru_gen_pages' mm/vmscan.c || { echo "MGLRU generation reclaim scanner is missing"; exit 1; }
+            grep -q 'lru_gen_isolate_page(page, lruvec)' mm/vmscan.c || { echo "MGLRU generation isolation is not wired into reclaim"; exit 1; }
+            grep -q 'static inline bool lru_gen_isolate_page' include/linux/mm_inline.h || { echo "MGLRU generation-list accounting helper is missing"; exit 1; }
             grep -q 'lru_gen_move_page_preserve_refs' include/linux/mm_inline.h || { echo "MGLRU no-swap generation rotation is missing"; exit 1; }
             grep -q 'lru_gen_page_active' include/linux/mm_inline.h || { echo "MGLRU legacy active-state bridge is missing"; exit 1; }
             grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
