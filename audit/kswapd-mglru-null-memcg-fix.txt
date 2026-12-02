@@ -1,0 +1,17 @@
+MGLRU kswapd crash regression fix validation
+
+Target source repository: inandipexel-svg/Astralis_kernel_xiaomi_mt6768
+Target source branch: mglru/experimental
+Fix commit: dcc3e6b02234b1a6b3c9a7a94cf788a50a2bca31
+
+Root cause found in mm/vmscan.c:age_active_anon():
+mem_cgroup_lruvec(pgdat, NULL) was called while CONFIG_MEMCG is enabled.
+Linux 4.19 mem_cgroup_lruvec() dereferences memcg->nodeinfo and NULL is not
+an alias for root_mem_cgroup. This makes the kswapd MGLRU aging path fault
+when it checks whether the root lruvec has MGLRU enabled.
+
+The fix passes root_mem_cgroup when CONFIG_MEMCG is compiled in, and NULL
+only when CONFIG_MEMCG is absent (where mem_cgroup_lruvec() uses node_lruvec).
+
+This file exists to trigger the builder's Astralis push workflow. The build
+profile remains the existing merlin/xxksu MGLRU profile.
