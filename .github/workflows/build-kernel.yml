@@ -736,6 +736,16 @@ jobs:
         fi
 
 
+        # Verify the cgroup/PSI compatibility backport before compiling it.
+        grep -q 'atomic_t poll_scheduled' include/linux/psi_types.h || { echo "PSI polling race guard is missing"; exit 1; }
+        grep -q 'psi_account_irqtime' kernel/sched/psi.c || { echo "PSI IRQ accounting hook is missing"; exit 1; }
+        grep -q 'cgroup_pressure_trigger_write' kernel/cgroup/cgroup.c || { echo "cgroup PSI trigger interface is missing"; exit 1; }
+        grep -q 'css_local_stat_show' include/linux/cgroup-defs.h || { echo "cgroup local-stat callback is missing"; exit 1; }
+        grep -q 'cpu_local_stat_show' kernel/sched/core.c || { echo "CPU local-stat callback is missing"; exit 1; }
+        grep -q 'cfs_burst_us' kernel/sched/core.c || { echo "legacy CPU burst ABI is missing"; exit 1; }
+        grep -q 'throttled_clock_self_time' kernel/sched/sched.h || { echo "per-cgroup local throttling accounting is missing"; exit 1; }
+        echo "PASS: cgroup/PSI source compatibility checks"
+
         # Bootstrap generated kernel headers before starting the parallel build.
         # bounds.h is produced by prepare and must exist before parallel compilation
         # can consume page-flags-layout.h.
