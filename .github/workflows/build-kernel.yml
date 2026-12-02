@@ -664,7 +664,11 @@ jobs:
             grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
             grep -q 'lru_gen_enabled_attr' mm/vmscan.c || { echo "MGLRU sysfs enabled status is missing"; exit 1; }
             grep -q 'lru_gen_generations_attr' mm/vmscan.c || { echo "MGLRU generation metrics are missing"; exit 1; }
-            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks and read-only sysfs metrics are present"
+            if grep -qx 'CONFIG_MEMCG=y' out/.config; then
+                grep -q 'root = root_mem_cgroup' mm/vmscan.c || { echo "MGLRU kswapd aging must use root_mem_cgroup with CONFIG_MEMCG"; exit 1; }
+                ! grep -q 'mem_cgroup_lruvec(pgdat, NULL)' mm/vmscan.c || { echo "MGLRU kswapd aging contains a NULL memcg lookup"; exit 1; }
+            fi
+            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks, sysfs metrics and root-memcg kswapd guard are present"
         fi
 
         # Verify BBR Plus and its pacing qdisc after Kconfig dependency resolution.
@@ -781,6 +785,18 @@ jobs:
         test -s out/kernel/fork.o
         test -s out/kernel/sched/core.o
         echo "PASS: MGLRU reclaim, swap, workingset, memcg and mm lifecycle objects compiled"
+
+    - name: Upload MGLRU symbolization files
+      if: env.MGLRU == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: mglru-symbols-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: |
+          kernel_workspace/android-kernel/out/vmlinux
+          kernel_workspace/android-kernel/out/System.map
+          kernel_workspace/android-kernel/out/.config
+        if-no-files-found: warn
+        compression-level: 1
 
     - name: Check a kernel output files
       run: |
