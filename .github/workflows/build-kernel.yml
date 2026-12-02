@@ -238,9 +238,18 @@ jobs:
         git clone https://android.googlesource.com/platform/system/tools/mkbootimg tools -b master-kernel-build-2022 --depth=1
 
     - name: Download kernel source
+      env:
+        KERNEL_SOURCE_TOKEN: ${{ secrets.KERNEL_SOURCE_TOKEN }}
       run: |
         cd $GITHUB_WORKSPACE/kernel_workspace
-        git clone --recursive ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
+        if [ -z "${KERNEL_SOURCE_TOKEN:-}" ]; then
+            echo "KERNEL_SOURCE_TOKEN is not available to this workflow; check Actions secret access."
+            exit 1
+        fi
+        # Authenticate the private source clone without embedding the token in the remote URL.
+        AUTH_HEADER="$(printf 'x-access-token:%s' "$KERNEL_SOURCE_TOKEN" | base64 -w0)"
+        git -c http.extraheader="AUTHORIZATION: basic $AUTH_HEADER" clone --recursive ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
+        unset AUTH_HEADER KERNEL_SOURCE_TOKEN
         cd android-kernel
         ACTUAL_KERNEL_SOURCE_SHA="$(git rev-parse HEAD)"
         echo "Kernel source branch: ${KERNEL_SOURCE_BRANCH}"
