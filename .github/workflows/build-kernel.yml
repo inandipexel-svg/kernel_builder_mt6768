@@ -2,9 +2,6 @@ name: Build Kernel
 on:
   push:
     branches:
-      # Keep workflow-definition-only commits from triggering an unrelated build.
-    paths-ignore:
-      - '.github/workflows/build-kernel.yml'
       - Astralis
       - astralis/cgroup-backport-validation
       - bore-scheduler
@@ -13,6 +10,8 @@ on:
       - test/combo-lru-reclaim
       - test/samsung-oem-tuning
       - test/stuff
+    paths-ignore:
+      - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
     inputs:
       select_device:
