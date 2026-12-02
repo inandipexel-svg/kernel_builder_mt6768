@@ -774,6 +774,7 @@ jobs:
       with:
         name: resolved-cgroup-config
         path: kernel_workspace/android-kernel/out/.config
+        include-hidden-files: true
         if-no-files-found: error
     - name: Check a kernel output files
       run: |
