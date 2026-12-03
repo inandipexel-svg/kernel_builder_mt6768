@@ -812,7 +812,7 @@ jobs:
         if-no-files-found: warn
         compression-level: 1
 
-        - name: Package Android DTBO image
+    - name: Package Android DTBO image
       if: env.NEED_DTBO == 'true'
       run: |
         cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
@@ -822,7 +822,7 @@ jobs:
             exit 1
         }
 
-        DTBO_NAMES="$(sed -n 's/^CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES="\\([^"]*\\)"/\\1/p' "$CONFIG_FILE")"
+        DTBO_NAMES="$(grep '^CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES=' "$CONFIG_FILE" | cut -d '"' -f 2)"
         if [ -z "$DTBO_NAMES" ]; then
             echo "::error::No DTBO names were resolved from out/.config"
             exit 1
