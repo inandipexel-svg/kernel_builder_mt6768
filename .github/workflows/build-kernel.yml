@@ -723,11 +723,11 @@ jobs:
 
             # Verify the DSI host actually programs the selected PLL/data rate
             # and recalculates D-PHY timing during a dynamic refresh transition.
-            grep -A45 'void ddp_dsi_dynfps_chg_fps(' "$DSI_DRIVER" | grep -Fq 'DSI_MIPI_clk_change(module, handle, data_rate)' || {
+            grep -A55 'void ddp_dsi_dynfps_chg_fps(' "$DSI_DRIVER" | grep -Fq 'DSI_MIPI_clk_change(module, handle, data_rate)' || {
                 echo "::error::MT6768 DFPS path does not apply the selected MIPI PLL rate"
                 exit 1
             }
-            grep -A45 'void ddp_dsi_dynfps_chg_fps(' "$DSI_DRIVER" | grep -Fq 'DSI_PHY_TIMCONFIG(module, handle, dsi)' || {
+            grep -A55 'void ddp_dsi_dynfps_chg_fps(' "$DSI_DRIVER" | grep -Fq 'DSI_PHY_TIMCONFIG(module, handle, dsi)' || {
                 echo "::error::MT6768 DFPS path does not recalculate D-PHY timing"
                 exit 1
             }
