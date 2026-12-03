@@ -10,6 +10,7 @@ on:
       - test/combo-lru-reclaim
       - test/samsung-oem-tuning
       - test/stuff
+      - test/lcm/oc
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
@@ -811,7 +812,63 @@ jobs:
         if-no-files-found: warn
         compression-level: 1
 
-    - name: Check a kernel output files
+        - name: Package Android DTBO image
+      if: env.NEED_DTBO == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        CONFIG_FILE="out/.config"
+        grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' "$CONFIG_FILE" || {
+            echo "::error::NEED_DTBO=true but CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE is not enabled"
+            exit 1
+        }
+
+        DTBO_NAMES="$(sed -n 's/^CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES="\\([^"]*\\)"/\\1/p' "$CONFIG_FILE")"
+        if [ -z "$DTBO_NAMES" ]; then
+            echo "::error::No DTBO names were resolved from out/.config"
+            exit 1
+        fi
+
+        read -r -a DTBO_NAME_ARRAY <<< "$DTBO_NAMES"
+        DTBO_INPUTS=()
+        for DTBO_NAME in "${DTBO_NAME_ARRAY[@]}"; do
+            DTBO_NAME="${DTBO_NAME%.dtbo}"
+            DTBO_PATH="out/arch/${KERNEL_ARCH}/boot/dts/${DTBO_NAME}.dtbo"
+            if [ ! -s "$DTBO_PATH" ]; then
+                echo "::error::Expected compiled overlay is missing: $DTBO_PATH"
+                exit 1
+            fi
+            DTBO_INPUTS+=("$DTBO_PATH")
+            echo "DTBO input: $DTBO_PATH"
+        done
+
+        DTBO_PAGE_SIZE="${DTBO_PAGE_SIZE:-4096}"
+        if ! [[ "$DTBO_PAGE_SIZE" =~ ^[0-9]+$ ]] || [ "$DTBO_PAGE_SIZE" -lt 512 ]; then
+            echo "::error::DTBO_PAGE_SIZE must be a valid page size in bytes"
+            exit 1
+        fi
+
+        cd "$GITHUB_WORKSPACE/kernel_workspace"
+        git clone --depth=1 https://android.googlesource.com/platform/system/libufdt dtbo-tools
+        MKDTBOIMG="$GITHUB_WORKSPACE/kernel_workspace/dtbo-tools/utils/src/mkdtboimg.py"
+        if [ ! -s "$MKDTBOIMG" ]; then
+            echo "::error::AOSP mkdtboimg.py was not found"
+            exit 1
+        fi
+
+        DTBO_IMAGE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo.img"
+        python3 "$MKDTBOIMG" create "$DTBO_IMAGE" --page_size="$DTBO_PAGE_SIZE" "${DTBO_INPUTS[@]}"
+        test -s "$DTBO_IMAGE" || {
+            echo "::error::DTBO image creation produced no output"
+            exit 1
+        }
+        python3 "$MKDTBOIMG" dump "$DTBO_IMAGE" | tee "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt"
+        grep -q 'magic = d7b7ab1e' "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt" || {
+            echo "::error::Generated file is not a valid Android DTBO table image"
+            exit 1
+        }
+        echo "PASS: Android DTBO image created with page size $DTBO_PAGE_SIZE"
+
+- name: Check a kernel output files
       run: |
        cd $GITHUB_WORKSPACE/kernel_workspace
        if [ -f android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} ]; then
@@ -881,7 +938,7 @@ jobs:
             rm AnyKernel3.zip
         fi
         cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} AnyKernel3/
-        if [ ${{ env.CHECK_DTBO_IS_OK }} = true ]; then
+        if [ "${CHECK_DTBO_IS_OK:-false}" = "true" ]; then
             cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img AnyKernel3/
         fi
         rm -rf AnyKernel3/.git* AnyKernel3/README.md
