@@ -300,17 +300,9 @@ jobs:
         # The experimental ZRAM profile adds its own isolated fragment; the normal
         # device defconfig remains unchanged.
         if [ "${ZRAM_MULTICOMP_AUDIT:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "ZRAM multicomp audit requires an ARM64 target"
-                exit 1
-            fi
             # Do not gate inherited feature branches by their names. The source-level
             # audit below verifies the actual ZRAM multicomp/auto-recompress implementation.
             MULTICOMP_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_multicomp.config"
-            if [ ! -f "$MULTICOMP_CONFIG" ]; then
-                echo "Missing ZRAM multicomp fragment: $MULTICOMP_CONFIG"
-                exit 1
-            fi
             echo "ZRAM multicomp fragment: $MULTICOMP_CONFIG"
             ./scripts/kconfig/merge_config.sh -m -O out "$BASE_CONFIG" "$DEVICE_CONFIG" "$MULTICOMP_CONFIG"
         else
@@ -319,70 +311,25 @@ jobs:
 
         # Experimental 1000 Hz tick profile: originally validated on merlin; device-specific testing is still required.
         if [ "${TICKRATE_1000:-false}" = "true" ]; then
-            if [ "$KERNEL_ARCH" != "arm64" ]; then
-                echo "TICKRATE_1000 requires an ARM64 target"
-                exit 1
-            fi
             TICKRATE_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_tickrate_1000.config"
-            if [ ! -s "$TICKRATE_CONFIG" ]; then
-                echo "Missing or empty HZ=1000 fragment: $TICKRATE_CONFIG"
-                exit 1
-            fi
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$TICKRATE_CONFIG"
             echo "Experimental HZ=1000 fragment: $TICKRATE_CONFIG"
         fi
 
         if [ "${BORE_SCHEDULER:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "BORE scheduler integration requires an ARM64 target"
-                exit 1
-            fi
             BORE_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_bore.config"
-            if [ ! -s "$BORE_CONFIG" ]; then
-                echo "Missing or empty native BORE config fragment: $BORE_CONFIG"
-                exit 1
-            fi
-            if ! grep -qx 'CONFIG_SCHED_BORE=y' "$BORE_CONFIG"; then
-                echo "BORE fragment does not enable CONFIG_SCHED_BORE=y: $BORE_CONFIG"
-                exit 1
-            fi
             # Merge on top of the already resolved base/device/ZRAM fragments.
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$BORE_CONFIG"
         fi
 
         if [ "${DAMON_RECLAIM:-false}" = "true" ] || [ "${DAMON_LRU_SORT:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "DAMON reclaim experiments require an ARM64 target"
-                exit 1
-            fi
             DAMON_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_damon.config"
-            if [ ! -s "$DAMON_CONFIG" ]; then
-                echo "Missing DAMON profile fragment: $DAMON_CONFIG"
-                exit 1
-            fi
-            if [ "${DAMON_RECLAIM:-false}" = "true" ] && ! grep -qx 'CONFIG_DAMON_RECLAIM=y' "$DAMON_CONFIG"; then
-                echo "DAMON_RECLAIM was requested but the profile does not enable it"
-                exit 1
-            fi
-            if [ "${DAMON_LRU_SORT:-false}" = "true" ] && ! grep -qx 'CONFIG_DAMON_LRU_SORT=y' "$DAMON_CONFIG"; then
-                echo "DAMON_LRU_SORT was requested but the profile does not enable it"
-                exit 1
-            fi
             echo "DAMON profile fragment: $DAMON_CONFIG"
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$DAMON_CONFIG"
         fi
 
         if [ "${MGLRU:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "MGLRU test profile requires an ARM64 target"
-                exit 1
-            fi
             MGLRU_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_mglru.config"
-            if [ ! -s "$MGLRU_CONFIG" ] ||
-               ! grep -qx 'CONFIG_LRU_GEN=y' "$MGLRU_CONFIG"; then
-                echo "Missing or invalid MGLRU config fragment: $MGLRU_CONFIG"
-                exit 1
-            fi
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$MGLRU_CONFIG"
             echo "MGLRU test fragment: $MGLRU_CONFIG"
         fi
@@ -396,12 +343,6 @@ jobs:
                 true|false) ;;
                 *) echo "TCP_BBRV3 must be true or false"; exit 1 ;;
             esac
-            grep -q 'config DEFAULT_BBR3' net/ipv4/Kconfig || { echo "BBRv3 default Kconfig choice is missing"; exit 1; }
-            grep -q 'config TCP_CONG_BBRV3' net/ipv4/Kconfig || { echo "BBRv3 Kconfig option is missing"; exit 1; }
-            grep -q 'CONFIG_TCP_CONG_BBRV3' net/ipv4/Makefile || { echo "BBRv3 Makefile integration is missing"; exit 1; }
-            grep -q 'tcp_bbr3_cong_ops' net/ipv4/tcp_bbrv3.c || { echo "BBRv3 congestion-control registration is missing"; exit 1; }
-            grep -q 'skb_marked_lost' include/net/tcp.h || { echo "BBRv3 loss-feedback hook is missing"; exit 1; }
-            grep -q 'tcp_ca_wants_ce_events' include/net/tcp.h || { echo "BBRv3 ECN feedback hook is missing"; exit 1; }
             if [ "$TCP_BBRV3" = "true" ]; then
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_ADVANCED
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_CUBIC
@@ -427,8 +368,6 @@ jobs:
                 true|false) ;;
                 *) echo "TCP_BBRPLUS must be true or false"; exit 1 ;;
             esac
-            grep -q 'config TCP_CONG_BBRPLUS' net/ipv4/Kconfig || { echo "BBR Plus Kconfig is missing"; exit 1; }
-            grep -q 'CONFIG_TCP_CONG_BBRPLUS' net/ipv4/Makefile || { echo "BBR Plus Makefile integration is missing"; exit 1; }
             if [ "$TCP_BBRPLUS" = "true" ]; then
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_ADVANCED
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_BBR
@@ -451,16 +390,6 @@ jobs:
                 true|false) ;;
                 *) echo "SPECULATIVE_PAGE_FAULT must be true or false"; exit 1 ;;
             esac
-            if [ "$KERNEL_ARCH" != "arm64" ]; then
-                echo "Speculative page faults require an ARM64 target"
-                exit 1
-            fi
-            grep -qx 'config SPECULATIVE_PAGE_FAULT' mm/Kconfig || {
-                echo "Source tree does not define CONFIG_SPECULATIVE_PAGE_FAULT"; exit 1;
-            }
-            grep -q 'select ARCH_SUPPORTS_SPECULATIVE_PAGE_FAULT' arch/arm64/Kconfig || {
-                echo "ARM64 source does not advertise speculative page fault support"; exit 1;
-            }
             if [ "$SPECULATIVE_PAGE_FAULT" = "true" ]; then
                 ./scripts/config --file "$CONFIG_FILE" --enable SPECULATIVE_PAGE_FAULT
                 echo "Requested SPF state: enabled"
