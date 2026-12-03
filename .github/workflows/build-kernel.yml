@@ -868,7 +868,7 @@ jobs:
         }
         echo "PASS: Android DTBO image created with page size $DTBO_PAGE_SIZE"
 
-- name: Check a kernel output files
+    - name: Check a kernel output files
       run: |
        cd $GITHUB_WORKSPACE/kernel_workspace
        if [ -f android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} ]; then
