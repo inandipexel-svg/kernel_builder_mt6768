@@ -642,7 +642,7 @@ jobs:
                 echo "::error::FT8719 selectable 90 Hz profile is missing"
                 exit 1
             }
-            grep -q 'dfps_params[0].vertical_frontporch = 120' "$LCM_DRIVER" || {
+            grep -Fq 'dfps_params[0].vertical_frontporch = 120' "$LCM_DRIVER" || {
                 echo "::error::FT8719 60 Hz boot VFP profile is missing"
                 exit 1
             }
@@ -650,7 +650,7 @@ jobs:
                 echo "::error::FT8719 selectable 90 Hz VFP profile is missing"
                 exit 1
             }
-            grep -q 'dfps_params[0].PLL_CLOCK = 550' "$LCM_DRIVER" || {
+            grep -Fq 'dfps_params[0].PLL_CLOCK = 550' "$LCM_DRIVER" || {
                 echo "::error::FT8719 high-rate DSI clock profile is missing"
                 exit 1
             }
@@ -658,15 +658,15 @@ jobs:
                 echo "::error::FT8719 must boot with the 60 Hz VFP fallback"
                 exit 1
             }
-            grep -q 'dfps_params[0].data_rate = 1100' "$LCM_DRIVER" || {
+            grep -Fq 'dfps_params[0].data_rate = 1100' "$LCM_DRIVER" || {
                 echo "::error::FT8719 stock 60 Hz data rate is missing"
                 exit 1
             }
-            grep -q 'dfps_params[1].PLL_CLOCK = 825' "$LCM_DRIVER" || {
+            grep -Fq 'dfps_params[1].PLL_CLOCK = 825' "$LCM_DRIVER" || {
                 echo "::error::FT8719 90 Hz DSI PLL profile is missing"
                 exit 1
             }
-            grep -q 'dfps_params[1].data_rate = 1650' "$LCM_DRIVER" || {
+            grep -Fq 'dfps_params[1].data_rate = 1650' "$LCM_DRIVER" || {
                 echo "::error::FT8719 90 Hz DSI data rate is missing"
                 exit 1
             }
