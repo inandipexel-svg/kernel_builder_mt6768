@@ -937,7 +937,7 @@ jobs:
                 echo "::error::Expected compiled overlay is missing: $DTBO_PATH"
                 exit 1
             fi
-            DTBO_INPUTS+=("$DTBO_PATH")
+            DTBO_INPUTS+=("$GITHUB_WORKSPACE/kernel_workspace/android-kernel/$DTBO_PATH")
             echo "DTBO input: $DTBO_PATH"
         done
 
