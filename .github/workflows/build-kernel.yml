@@ -590,6 +590,1026 @@ jobs:
                 echo "::error::Merlin LCM experiment requires CONFIG_MTK_HIGH_FRAME_RATE=y"
                 exit 1
             }
+            test "$(grep -R -l '^config MTK_HIGH_FRAME_RATE
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_LCM=y"
+                exit 1
+            }
+            grep -qx 'CONFIG_MTK_FB=y' out/.config || {
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_FB=y"
+                exit 1
+            }
+            grep -Fq 'ft8719_fhdp_dsi_vdo_xinli' arch/arm64/configs/vendor/merlin.config || {
+                echo "::error::FT8719 Xinli driver is not selected in merlin.config"
+                exit 1
+            }
+            grep -Fq 'ft8719_fhdp_dsi_vdo_xinli' out/.config || {
+                echo "::error::Resolved CONFIG_CUSTOM_KERNEL_LCM does not select the FT8719 Xinli driver"
+                exit 1
+            }
+            grep -Fqx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES="mediatek/merlin"' out/.config || {
+                echo "::error::Resolved DTBO overlay name is not mediatek/merlin"
+                exit 1
+            }
+            grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' out/.config || {
+                echo "::error::Merlin DTBO image generation is not enabled"
+                exit 1
+            }
+
+            LCM_DRIVER="drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_xinli/ft8719_fhdp_dsi_vdo_xinli.c"
+            test -s "$LCM_DRIVER" || {
+                echo "::error::FT8719 Xinli LCM driver source is missing"
+                exit 1
+            }
+            grep -q 'dfps_default_fps = 6000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 default 60 Hz boot profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].fps = 6000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz boot profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[1\].fps = 9000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 selectable 90 Hz profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].vertical_frontporch = 1366' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz boot VFP profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[1\].vertical_frontporch = 120' "$LCM_DRIVER" || {
+                echo "::error::FT8719 selectable 90 Hz VFP profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].PLL_CLOCK = 825' "$LCM_DRIVER" || {
+                echo "::error::FT8719 high-rate DSI clock profile is missing"
+                exit 1
+            }
+            grep -q 'params->dsi.vertical_frontporch = 1366' "$LCM_DRIVER" || {
+                echo "::error::FT8719 must boot with the 60 Hz VFP fallback"
+                exit 1
+            }
+            grep -Fq '.dfps_send_lcm_cmd = lcm_dfps_send_lcm_cmd' "$LCM_DRIVER" || {
+                echo "::error::FT8719 native DFPS send callback is not registered"
+                exit 1
+            }
+            grep -Fq '.dfps_need_send_cmd = lcm_dfps_need_send_cmd' "$LCM_DRIVER" || {
+                echo "::error::FT8719 native DFPS command policy callback is not registered"
+                exit 1
+            }
+            grep -A8 'static bool lcm_dfps_need_send_cmd' "$LCM_DRIVER" | grep -q 'return false;' || {
+                echo "::error::FT8719 VFP-only DFPS must not request panel DCS commands"
+                exit 1
+            }
+            if grep -Eq '^[[:space:]]*\.adjust_fps[[:space:]]*=' "$LCM_DRIVER"; then
+                echo "::error::FT8719 must use native VFP-only DynFPS, not the legacy adjust_fps path"
+                exit 1
+            fi
+            grep -q 'params->max_refresh_rate = 90' "$LCM_DRIVER" || {
+                echo "::error::FT8719 does not advertise the experimental 90 Hz maximum"
+                exit 1
+            }
+            grep -q 'params->min_refresh_rate = 60' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz minimum refresh fallback is missing"
+                exit 1
+            }
+            grep -q 'disp_helper_set_option(DISP_OPT_DYNAMIC_FPS, 1)' drivers/misc/mediatek/video/mt6768/videox/disp_helper.c || {
+                echo "::error::MTK runtime Dynamic FPS option is not enabled"
+                exit 1
+            }
+            grep -q 'primary_display_get_multi_configs' drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c || {
+                echo "::error::MTK display multi-config ioctl path is missing"
+                exit 1
+            }
+            grep -q 'DISP_IOCTL_GET_MULTI_CONFIGS' drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c || {
+                echo "::error::MTK display multi-config ioctl is not wired"
+                exit 1
+            }
+            echo "PASS: Merlin FT8719 60/90 Hz native VFP DFPS, runtime enablement and display-config exposure audit"
+        fi
+
+        # Verify the requested SPF state after Kconfig dependency resolution.
+        if [ -n "${SPECULATIVE_PAGE_FAULT+x}" ]; then
+            case "$SPECULATIVE_PAGE_FAULT" in
+                true)
+                    grep -qx 'CONFIG_SPECULATIVE_PAGE_FAULT=y' out/.config || {
+                        echo "SPF was requested enabled but Kconfig disabled it; check ARCH_HAS_PTE_SPECIAL, MMU and SMP dependencies"
+                        exit 1
+                    }
+                    grep -qx 'CONFIG_ARCH_SUPPORTS_SPECULATIVE_PAGE_FAULT=y' out/.config || {
+                        echo "ARM64 did not resolve ARCH_SUPPORTS_SPECULATIVE_PAGE_FAULT=y"; exit 1;
+                    }
+                    grep -qx 'CONFIG_ARCH_HAS_PTE_SPECIAL=y' out/.config || {
+                        echo "SPF dependency ARCH_HAS_PTE_SPECIAL is not enabled"; exit 1;
+                    }
+                    grep -qx 'CONFIG_MMU=y' out/.config || { echo "SPF dependency MMU is not enabled"; exit 1; }
+                    grep -qx 'CONFIG_SMP=y' out/.config || { echo "SPF dependency SMP is not enabled"; exit 1; }
+                    echo "PASS: resolved config has CONFIG_SPECULATIVE_PAGE_FAULT=y"
+                    ;;
+                false)
+                    grep -qx '# CONFIG_SPECULATIVE_PAGE_FAULT is not set' out/.config || {
+                        echo "SPF was requested disabled but remains enabled after olddefconfig"; exit 1;
+                    }
+                    echo "PASS: resolved config has CONFIG_SPECULATIVE_PAGE_FAULT disabled"
+                    ;;
+                *)
+                    echo "SPECULATIVE_PAGE_FAULT must be true or false"; exit 1
+                    ;;
+            esac
+        fi
+
+        # Verify the experimental timer profile after Kconfig dependency resolution.
+        if [ "${TICKRATE_1000:-false}" = "true" ]; then
+            grep -qx 'CONFIG_HZ_1000=y' out/.config || { echo "HZ=1000 was requested but Kconfig did not retain HZ_1000"; exit 1; }
+            grep -qx 'CONFIG_HZ=1000' out/.config || { echo "HZ did not resolve to 1000"; exit 1; }
+            grep -qx 'CONFIG_NO_HZ_COMMON=y' out/.config || { echo "NO_HZ_COMMON was not retained"; exit 1; }
+            grep -qx 'CONFIG_NO_HZ_IDLE=y' out/.config || { echo "NO_HZ_IDLE was not retained"; exit 1; }
+            grep -qx 'CONFIG_HIGH_RES_TIMERS=y' out/.config || { echo "HIGH_RES_TIMERS was not retained"; exit 1; }
+            grep -qx 'CONFIG_SCHED_HRTICK=y' out/.config || { echo "SCHED_HRTICK was not retained"; exit 1; }
+            echo "PASS: HZ=1000 with NO_HZ_IDLE, HIGH_RES_TIMERS and SCHED_HRTICK"
+        fi
+
+        # Verify feature fragments survived Kconfig dependency resolution.
+        if [ "${BORE_SCHEDULER:-false}" = "true" ]; then
+            if ! grep -qx 'CONFIG_SCHED_BORE=y' out/.config; then
+                echo "Resolved kernel config does not enable CONFIG_SCHED_BORE=y"
+                exit 1
+            fi
+            echo "PASS: resolved config retains CONFIG_SCHED_BORE=y"
+        fi
+
+        if [ "${DAMON_RECLAIM:-false}" = "true" ] || [ "${DAMON_LRU_SORT:-false}" = "true" ]; then
+            grep -qx 'CONFIG_DAMON=y' out/.config || { echo "DAMON core was not enabled after olddefconfig"; exit 1; }
+            grep -qx 'CONFIG_DAMON_PADDR=y' out/.config || { echo "DAMON physical backend was not enabled (check MMU/MIGRATION dependencies)"; exit 1; }
+            grep -qx 'CONFIG_IDLE_PAGE_TRACKING=y' out/.config || { echo "DAMON page-idle tracking dependency was not enabled"; exit 1; }
+            if [ "${DAMON_RECLAIM:-false}" = "true" ]; then
+                grep -qx 'CONFIG_DAMON_RECLAIM=y' out/.config || { echo "DAMON_RECLAIM was dropped by Kconfig"; exit 1; }
+            fi
+            if [ "${DAMON_LRU_SORT:-false}" = "true" ]; then
+                grep -qx 'CONFIG_DAMON_LRU_SORT=y' out/.config || { echo "DAMON_LRU_SORT was dropped by Kconfig"; exit 1; }
+            fi
+            grep -q 'damon_reclaim_pages_from_list' mm/vmscan.c || { echo "Node-safe DAMON pageout helper is missing"; exit 1; }
+            grep -q 'damon_modules_get_shared_paddr_ctx_target' mm/damon/reclaim.c || { echo "DAMON_RECLAIM is not using the shared PADDR context"; exit 1; }
+            grep -q 'damon_modules_get_shared_paddr_ctx_target' mm/damon/lru_sort.c || { echo "DAMON_LRU_SORT is not using the shared PADDR context"; exit 1; }
+            grep -q 'damon_commit_schemes_for_actions' mm/damon/core.c || { echo "Policy-scoped DAMOS scheme updates are missing"; exit 1; }
+            grep -q 'damon_modules_order_paddr_schemes' mm/damon/modules-common.c || { echo "Deterministic shared policy ordering is missing"; exit 1; }
+            grep -q 'deactivate_page_workingset(page)' mm/damon/paddr.c || { echo "Workingset-aware DAMON LRU deactivation is missing"; exit 1; }
+            grep -q 'deactivate_page_workingset' include/linux/swap.h || { echo "Workingset-aware LRU helper declaration is missing"; exit 1; }
+            grep -q 'lru_deactivate_workingset_pvecs' mm/swap.c || { echo "Dedicated workingset-preserving pagevec is missing"; exit 1; }
+            grep -q 'PageActive(page) && page_is_file_cache(page)' mm/vmscan.c || { echo "DAMON direct reclaim does not preserve active file workingset state"; exit 1; }
+            echo "PASS: shared DAMON PADDR policies, LRU ordering and workingset integration are present"
+        fi
+
+        if [ "${MGLRU:-false}" = "true" ]; then
+            grep -qx 'CONFIG_LRU_GEN=y' out/.config || { echo "MGLRU was requested but Kconfig disabled CONFIG_LRU_GEN"; exit 1; }
+            grep -qx 'CONFIG_MMU=y' out/.config || { echo "MGLRU requires MMU"; exit 1; }
+            grep -q 'lru_gen_pmd_entry' mm/vmscan.c || { echo "MGLRU PMD/PTE aging walker is missing"; exit 1; }
+            grep -q 'lru_gen_scan_mm_list' mm/vmscan.c || { echo "MGLRU address-space scanner is missing"; exit 1; }
+            grep -q 'static unsigned long isolate_lru_gen_pages' mm/vmscan.c || { echo "MGLRU generation reclaim scanner is missing"; exit 1; }
+            grep -q 'lru_gen_isolate_page(page, lruvec)' mm/vmscan.c || { echo "MGLRU generation isolation is not wired into reclaim"; exit 1; }
+            grep -q 'static inline bool lru_gen_isolate_page' include/linux/mm_inline.h || { echo "MGLRU generation-list accounting helper is missing"; exit 1; }
+            grep -q 'lru_gen_move_page_preserve_refs' include/linux/mm_inline.h || { echo "MGLRU no-swap generation rotation is missing"; exit 1; }
+            grep -q 'lru_gen_page_active' include/linux/mm_inline.h || { echo "MGLRU legacy active-state bridge is missing"; exit 1; }
+            grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
+            grep -q 'lru_gen_enabled_attr' mm/vmscan.c || { echo "MGLRU sysfs enabled status is missing"; exit 1; }
+            grep -q 'lru_gen_generations_attr' mm/vmscan.c || { echo "MGLRU generation metrics are missing"; exit 1; }
+            if grep -qx 'CONFIG_MEMCG=y' out/.config; then
+                grep -q 'root = root_mem_cgroup' mm/vmscan.c || { echo "MGLRU kswapd aging must use root_mem_cgroup with CONFIG_MEMCG"; exit 1; }
+                ! grep -q 'mem_cgroup_lruvec(pgdat, NULL)' mm/vmscan.c || { echo "MGLRU kswapd aging contains a NULL memcg lookup"; exit 1; }
+            fi
+            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks, sysfs metrics and root-memcg kswapd guard are present"
+        fi
+
+        # Verify BBR Plus and its pacing qdisc after Kconfig dependency resolution.
+        if [ -n "${TCP_BBRPLUS+x}" ]; then
+            if [ "$TCP_BBRPLUS" = "true" ]; then
+                grep -qx 'CONFIG_TCP_CONG_ADVANCED=y' out/.config || { echo "BBR Plus requires TCP_CONG_ADVANCED"; exit 1; }
+                grep -qx 'CONFIG_TCP_CONG_BBR=y' out/.config || { echo "Classic BBR support was not retained"; exit 1; }
+                grep -qx 'CONFIG_TCP_CONG_BBRPLUS=y' out/.config || { echo "BBR Plus was requested but Kconfig disabled it"; exit 1; }
+                grep -qx 'CONFIG_NET_SCH_FQ=y' out/.config || { echo "BBR Plus pacing qdisc FQ was not retained"; exit 1; }
+                grep -qx 'CONFIG_DEFAULT_FQ=y' out/.config || { echo "FQ was requested but is not the default qdisc"; exit 1; }
+                grep -qx 'CONFIG_DEFAULT_NET_SCH="fq"' out/.config || { echo "Default qdisc did not resolve to FQ"; exit 1; }
+                echo "PASS: BBR Plus and FQ pacing qdisc are enabled"
+            else
+                grep -qx '# CONFIG_TCP_CONG_BBRPLUS is not set' out/.config || { echo "BBR Plus was requested disabled but remains enabled"; exit 1; }
+                echo "PASS: optional BBR Plus disabled"
+            fi
+        fi
+
+        # Verify BBRv3 registration, default selection and FQ pacing after olddefconfig.
+        if [ -n "${TCP_BBRV3+x}" ]; then
+            case "$TCP_BBRV3" in
+                true)
+                    grep -qx 'CONFIG_TCP_CONG_BBR=y' out/.config || { echo "Classic BBR fallback was not retained"; exit 1; }
+                    grep -qx 'CONFIG_TCP_CONG_BBRV3=y' out/.config || { echo "BBRv3 was requested but Kconfig disabled it"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_BBR3=y' out/.config || { echo "BBRv3 default selection was dropped by Kconfig"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_TCP_CONG="bbr3"' out/.config || { echo "Default TCP congestion control is not bbr3"; exit 1; }
+                    grep -qx 'CONFIG_NET_SCH_FQ=y' out/.config || { echo "BBRv3 requires FQ pacing support"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_FQ=y' out/.config || { echo "FQ is not selected as the default qdisc"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_NET_SCH="fq"' out/.config || { echo "Default qdisc did not resolve to fq"; exit 1; }
+                    echo "PASS: BBRv3 is the default TCP congestion control and FQ is the default qdisc"
+                    ;;
+                false)
+                    grep -qx '# CONFIG_TCP_CONG_BBRV3 is not set' out/.config || { echo "BBRv3 was requested disabled but remains built"; exit 1; }
+                    grep -qx '# CONFIG_DEFAULT_BBR3 is not set' out/.config || { echo "BBRv3 was requested disabled but remains selected"; exit 1; }
+                    ;;
+                *)
+                    echo "TCP_BBRV3 must be true or false"; exit 1
+                    ;;
+            esac
+        fi
+
+        # Audit the resolved Kconfig after olddefconfig, not just the input fragments.
+        if [ "${ZRAM_MULTICOMP_AUDIT:-false}" = "true" ]; then
+            bash "$GITHUB_WORKSPACE/audit-zram-multicomp.sh" "$PWD" prebuild
+        fi
+        if [ "${BORE_SCHEDULER:-false}" = "true" ]; then
+            grep -qx 'CONFIG_SCHED_BORE=y' out/.config || { echo "CONFIG_SCHED_BORE is not enabled after olddefconfig"; exit 1; }
+            grep -q 'calc_delta_bore_fair' kernel/sched/fair.c || { echo "Native BORE CFS vruntime code is missing"; exit 1; }
+            grep -q 'p->policy == SCHED_IDLE' kernel/sched/fair.c || { echo "BORE must preserve SCHED_IDLE's special load weight"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(1, u64 burst_time)' include/linux/sched.h || { echo "BORE KABI slot 1 is missing"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(2, struct {' include/linux/sched.h || { echo "BORE KABI slot 2 is missing"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(3, u32 child_burst_cnt)' include/linux/sched.h || { echo "BORE KABI slot 3 is missing"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(4, u64 child_burst_last_cached)' include/linux/sched.h || { echo "BORE KABI slot 4 is missing"; exit 1; }
+            grep -q 'sched_post_fork_bore' kernel/sched/core.c || { echo "BORE fork inheritance hook is missing"; exit 1; }
+            grep -q 'write_lock_irq(&tasklist_lock)' kernel/sched/core.c || { echo "BORE fork cache updates must be serialized"; exit 1; }
+            grep -q 'child == exclude' kernel/sched/core.c || { echo "BORE direct inheritance must exclude the newly forked task"; exit 1; }
+            grep -q 'descendant == exclude' kernel/sched/core.c || { echo "BORE atavistic inheritance must exclude the newly forked task"; exit 1; }
+            grep -q 'READ_ONCE(p->state) != TASK_NEW' kernel/sched/core.c || { echo "BORE inheritance must ignore concurrent TASK_NEW children"; exit 1; }
+            grep -q 'sched_burst_penalty_scale' kernel/sysctl.c || { echo "BORE sysctl controls are missing"; exit 1; }
+            grep -q 'sched_post_fork(p);' kernel/fork.c || { echo "BORE post-fork hook is missing from copy_process"; exit 1; }
+            awk '/list_add_tail\(&p->sibling, &p->real_parent->children\);/ { linked=NR } /write_unlock_irq\(&tasklist_lock\);/ && linked && !unlocked { unlocked=NR } /sched_post_fork\(p\);/ { called=NR; if (linked && unlocked && linked < unlocked && unlocked < called) ok=1 } END { exit !ok }' kernel/fork.c || { echo "BORE post-fork inheritance must run after child linkage and tasklist unlock"; exit 1; }
+        fi
+
+
+        # Verify the cgroup/PSI compatibility backport before compiling it.
+        grep -q 'atomic_t poll_scheduled' include/linux/psi_types.h || { echo "PSI polling race guard is missing"; exit 1; }
+        grep -q 'psi_account_irqtime' kernel/sched/psi.c || { echo "PSI IRQ accounting hook is missing"; exit 1; }
+        grep -q 'cgroup_pressure_trigger_write' kernel/cgroup/cgroup.c || { echo "cgroup PSI trigger interface is missing"; exit 1; }
+        grep -q 'css_local_stat_show' include/linux/cgroup-defs.h || { echo "cgroup local-stat callback is missing"; exit 1; }
+        grep -q 'cpu_local_stat_show' kernel/sched/core.c || { echo "CPU local-stat callback is missing"; exit 1; }
+        grep -q 'cfs_burst_us' kernel/sched/core.c || { echo "legacy CPU burst ABI is missing"; exit 1; }
+        grep -q 'throttled_clock_self_time' kernel/sched/sched.h || { echo "per-cgroup local throttling accounting is missing"; exit 1; }
+        echo "PASS: cgroup/PSI source compatibility checks"
+
+        # Bootstrap generated kernel headers before starting the parallel build.
+        # bounds.h is produced by prepare and must exist before parallel compilation
+        # can consume page-flags-layout.h.
+        if [ "${{ env.USE_GCC }}" = "true" ]; then
+            make -j1 CC=gcc O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
+        else
+            make -j1 CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
+        fi
+        test -s out/include/generated/bounds.h || {
+            echo "::error::kernel prepare completed without generating out/include/generated/bounds.h"
+            exit 1
+        }
+        echo "PASS: serial prepare generated out/include/generated/bounds.h"
+
+        if [ "${{ env.ENABLE_CCACHE }}" = "true" ]; then
+            if [ "${{ env.USE_GCC }}" = "true" ]; then
+                make -j$(nproc --all) CC="ccache gcc" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            else
+                make -j$(nproc --all) CC="ccache clang" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            fi
+        else
+            if [ "${{ env.USE_GCC }}" = "true" ]; then
+                make -j$(nproc --all) CC=gcc O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            else
+                make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            fi
+        fi
+
+    - name: Audit ZRAM multicomp build output
+      if: env.ZRAM_MULTICOMP_AUDIT == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        bash "$GITHUB_WORKSPACE/audit-zram-multicomp.sh" "$PWD" postbuild
+
+    - name: Audit native BORE scheduler build objects
+      if: env.BORE_SCHEDULER == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        test -s out/kernel/sched/fair.o
+        test -s out/kernel/sched/core.o
+
+    - name: Audit MGLRU build objects
+      if: env.MGLRU == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        test -s out/mm/vmscan.o
+        test -s out/mm/swap.o
+        test -s out/mm/workingset.o
+        test -s out/mm/memcontrol.o
+        test -s out/kernel/fork.o
+        test -s out/kernel/sched/core.o
+        echo "PASS: MGLRU reclaim, swap, workingset, memcg and mm lifecycle objects compiled"
+
+    - name: Upload MGLRU symbolization files
+      if: env.MGLRU == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: mglru-symbols-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: |
+          kernel_workspace/android-kernel/out/vmlinux
+          kernel_workspace/android-kernel/out/System.map
+          kernel_workspace/android-kernel/out/.config
+        if-no-files-found: warn
+        compression-level: 1
+
+    - name: Package Android DTBO image
+      if: env.NEED_DTBO == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        CONFIG_FILE="out/.config"
+        grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' "$CONFIG_FILE" || {
+            echo "::error::NEED_DTBO=true but CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE is not enabled"
+            exit 1
+        }
+
+        DTBO_NAMES="$(grep '^CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES=' "$CONFIG_FILE" | cut -d '"' -f 2)"
+        if [ -z "$DTBO_NAMES" ]; then
+            echo "::error::No DTBO names were resolved from out/.config"
+            exit 1
+        fi
+
+        read -r -a DTBO_NAME_ARRAY <<< "$DTBO_NAMES"
+        DTBO_INPUTS=()
+        for DTBO_NAME in "${DTBO_NAME_ARRAY[@]}"; do
+            DTBO_NAME="${DTBO_NAME%.dtbo}"
+            DTBO_PATH="out/arch/${KERNEL_ARCH}/boot/dts/${DTBO_NAME}.dtbo"
+            if [ ! -s "$DTBO_PATH" ]; then
+                echo "::error::Expected compiled overlay is missing: $DTBO_PATH"
+                exit 1
+            fi
+            DTBO_INPUTS+=("$DTBO_PATH")
+            echo "DTBO input: $DTBO_PATH"
+        done
+
+        DTBO_PAGE_SIZE="${DTBO_PAGE_SIZE:-4096}"
+        if ! [[ "$DTBO_PAGE_SIZE" =~ ^[0-9]+$ ]] || [ "$DTBO_PAGE_SIZE" -lt 512 ]; then
+            echo "::error::DTBO_PAGE_SIZE must be a valid page size in bytes"
+            exit 1
+        fi
+
+        cd "$GITHUB_WORKSPACE/kernel_workspace"
+        git clone --depth=1 https://android.googlesource.com/platform/system/libufdt dtbo-tools
+        MKDTBOIMG="$GITHUB_WORKSPACE/kernel_workspace/dtbo-tools/utils/src/mkdtboimg.py"
+        if [ ! -s "$MKDTBOIMG" ]; then
+            echo "::error::AOSP mkdtboimg.py was not found"
+            exit 1
+        fi
+
+        DTBO_IMAGE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo.img"
+        python3 "$MKDTBOIMG" create "$DTBO_IMAGE" --page_size="$DTBO_PAGE_SIZE" "${DTBO_INPUTS[@]}"
+        test -s "$DTBO_IMAGE" || {
+            echo "::error::DTBO image creation produced no output"
+            exit 1
+        }
+        python3 "$MKDTBOIMG" dump "$DTBO_IMAGE" | tee "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt"
+        grep -q 'magic = d7b7ab1e' "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt" || {
+            echo "::error::Generated file is not a valid Android DTBO table image"
+            exit 1
+        }
+        echo "PASS: Android DTBO image created with page size $DTBO_PAGE_SIZE"
+
+    - name: Check a kernel output files
+      run: |
+       cd $GITHUB_WORKSPACE/kernel_workspace
+       if [ -f android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} ]; then
+           echo "CHECK_FILE_IS_OK=true" >> $GITHUB_ENV
+       else
+           echo "Kernel output file is empty"
+           exit 1
+       fi
+       if [ ${{ env.NEED_DTBO }} = true ]; then
+           if [ -f android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img ]; then
+               echo "CHECK_DTBO_IS_OK=true" >> $GITHUB_ENV
+           else
+               echo "DTBO image is empty"
+               exit 1
+           fi
+       fi
+
+    - name: Upload ZRAM multicomp audit report
+      if: env.ZRAM_MULTICOMP_AUDIT == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: zram-multicomp-audit-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/zram-multicomp-audit/*
+        if-no-files-found: error
+
+    - name: Patch xxksu Ultra KPM
+      if: env.CHECK_FILE_IS_OK == 'true' && env.KPM_SUPPORT == 'true'
+      run: |
+        OUT_BOOT=$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot
+        mkdir $GITHUB_WORKSPACE/kernel_workspace/xxksu-Patch
+        cd $GITHUB_WORKSPACE/kernel_workspace/xxksu-Patch
+        wget ${{ env.KPM_URL }}
+        cp $OUT_BOOT/Image ./
+        cp $OUT_BOOT/dts/mediatek/mt6768.dtb ./
+        chmod +x patch_linux
+        ./patch_linux
+        mv -f oImage Image
+        gzip -k Image
+        cat Image.gz *.dtb > Image.gz-dtb
+        mv -f Image.gz-dtb $OUT_BOOT/${{ env.KERNEL_IMAGE_NAME }}
+
+    - name: Create flashable Anykernel3 zip
+      if: env.CHECK_FILE_IS_OK == 'true' && env.USE_ANYKERNEL3 == 'true'
+      run: |
+        cd $GITHUB_WORKSPACE/kernel_workspace
+        if [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.gz' ]]; then
+            wget -nv -O AnyKernel3.tar.gz ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            tar -C AnyKernel3/ -zxvf AnyKernel3.tar.gz
+            rm AnyKernel3.tar.gz
+        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.xz' ]]; then
+            wget -nv -O AnyKernel3.tar.xz ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            tar -C AnyKernel3/ -Jxvf AnyKernel3.tar.xz
+            rm AnyKernel3.tar.xz
+        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.zst' ]]; then
+            wget -nv -O AnyKernel3.tar.zst ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            tar -C AnyKernel3/ -I zstd -xf AnyKernel3.tar.zst
+            rm AnyKernel3.tar.zst
+        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.git' ]]; then
+            git clone ${{ env.ANYKERNEL3_SOURCE }} -b ${{ env.ANYKERNEL3_BRANCH }} --depth=1 AnyKernel3
+        else
+            wget -nv -O AnyKernel3.zip ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            unzip AnyKernel3.zip -d AnyKernel3/
+            rm AnyKernel3.zip
+        fi
+        cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} AnyKernel3/
+        if [ "${CHECK_DTBO_IS_OK:-false}" = "true" ]; then
+            cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img AnyKernel3/
+        fi
+        rm -rf AnyKernel3/.git* AnyKernel3/README.md
+
+    - name: Make boot image
+      if: env.HAVE_SOURCE_BOOT_IMAGE == 'true' && env.CHECK_FILE_IS_OK == 'true'
+      run: |
+        cd $GITHUB_WORKSPACE/kernel_workspace
+        tools/unpack_bootimg.py --boot_img boot-source.img
+        cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} out/kernel
+        tools/mkbootimg.py ${{ env.FORMAT_MKBOOTING }} -o boot.img
+        if [ -f boot.img ]; then
+            echo "MAKE_BOOT_IMAGE_IS_OK=true" >> $GITHUB_ENV
+        else
+            echo "Boot image is empty"
+            exit 1
+        fi
+
+    - name: Export kernel name from defconfig
+      run: |
+        DEFCONFIG_FILE="kernel_workspace/android-kernel/out/.config"
+        RAW_LOCALVERSION=$(grep -oP 'CONFIG_LOCALVERSION="\K[^"]+' "$DEFCONFIG_FILE" || true)
+        KERNEL_NAME=$(echo "$RAW_LOCALVERSION" | sed 's/^-//')
+        [ -z "$KERNEL_NAME" ] && KERNEL_NAME="CustomKernel"
+        echo "KERNEL_LOCALVERSION=${KERNEL_NAME}" >> $GITHUB_ENV
+
+    - name: Upload AnyKernel3
+      if: env.CHECK_FILE_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ env.ANDROID_TAG }}${{ env.KERNEL_LOCALVERSION }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/AnyKernel3/*
+
+    - name: Upload Kernel Image
+      if: env.CHECK_FILE_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:        
+        name: ${{ env.KERNEL_IMAGE_NAME }}${{ env.LOCALVERSION }}${{ env.UPLOADNAME }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }}
+
+    - name: Upload DTBO image
+      if: env.CHECK_DTBO_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: dtbo-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img
+
+    - name: Upload boot image
+      if: env.MAKE_BOOT_IMAGE_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: boot${{ env.LOCALVERSION }}${{ env.UPLOADNAME }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/boot.img
+ drivers/misc/mediatek --include='Kconfig' | wc -l)" -eq 1 || {
+                echo "::error::MTK_HIGH_FRAME_RATE must have exactly one Kconfig definition"
+                exit 1
+            }
+            grep -A2 '^config MTK_HIGH_FRAME_RATE
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_LCM=y"
+                exit 1
+            }
+            grep -qx 'CONFIG_MTK_FB=y' out/.config || {
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_FB=y"
+                exit 1
+            }
+            grep -Fq 'ft8719_fhdp_dsi_vdo_xinli' arch/arm64/configs/vendor/merlin.config || {
+                echo "::error::FT8719 Xinli driver is not selected in merlin.config"
+                exit 1
+            }
+            grep -Fq 'ft8719_fhdp_dsi_vdo_xinli' out/.config || {
+                echo "::error::Resolved CONFIG_CUSTOM_KERNEL_LCM does not select the FT8719 Xinli driver"
+                exit 1
+            }
+            grep -Fqx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES="mediatek/merlin"' out/.config || {
+                echo "::error::Resolved DTBO overlay name is not mediatek/merlin"
+                exit 1
+            }
+            grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' out/.config || {
+                echo "::error::Merlin DTBO image generation is not enabled"
+                exit 1
+            }
+
+            LCM_DRIVER="drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_xinli/ft8719_fhdp_dsi_vdo_xinli.c"
+            test -s "$LCM_DRIVER" || {
+                echo "::error::FT8719 Xinli LCM driver source is missing"
+                exit 1
+            }
+            grep -q 'dfps_default_fps = 6000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 default 60 Hz boot profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].fps = 6000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz boot profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[1\].fps = 9000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 selectable 90 Hz profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].vertical_frontporch = 1366' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz boot VFP profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[1\].vertical_frontporch = 120' "$LCM_DRIVER" || {
+                echo "::error::FT8719 selectable 90 Hz VFP profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].PLL_CLOCK = 825' "$LCM_DRIVER" || {
+                echo "::error::FT8719 high-rate DSI clock profile is missing"
+                exit 1
+            }
+            grep -q 'params->dsi.vertical_frontporch = 1366' "$LCM_DRIVER" || {
+                echo "::error::FT8719 must boot with the 60 Hz VFP fallback"
+                exit 1
+            }
+            grep -Fq '.dfps_send_lcm_cmd = lcm_dfps_send_lcm_cmd' "$LCM_DRIVER" || {
+                echo "::error::FT8719 native DFPS send callback is not registered"
+                exit 1
+            }
+            grep -Fq '.dfps_need_send_cmd = lcm_dfps_need_send_cmd' "$LCM_DRIVER" || {
+                echo "::error::FT8719 native DFPS command policy callback is not registered"
+                exit 1
+            }
+            grep -A8 'static bool lcm_dfps_need_send_cmd' "$LCM_DRIVER" | grep -q 'return false;' || {
+                echo "::error::FT8719 VFP-only DFPS must not request panel DCS commands"
+                exit 1
+            }
+            if grep -Eq '^[[:space:]]*\.adjust_fps[[:space:]]*=' "$LCM_DRIVER"; then
+                echo "::error::FT8719 must use native VFP-only DynFPS, not the legacy adjust_fps path"
+                exit 1
+            fi
+            grep -q 'params->max_refresh_rate = 90' "$LCM_DRIVER" || {
+                echo "::error::FT8719 does not advertise the experimental 90 Hz maximum"
+                exit 1
+            }
+            grep -q 'params->min_refresh_rate = 60' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz minimum refresh fallback is missing"
+                exit 1
+            }
+            grep -q 'disp_helper_set_option(DISP_OPT_DYNAMIC_FPS, 1)' drivers/misc/mediatek/video/mt6768/videox/disp_helper.c || {
+                echo "::error::MTK runtime Dynamic FPS option is not enabled"
+                exit 1
+            }
+            grep -q 'primary_display_get_multi_configs' drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c || {
+                echo "::error::MTK display multi-config ioctl path is missing"
+                exit 1
+            }
+            grep -q 'DISP_IOCTL_GET_MULTI_CONFIGS' drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c || {
+                echo "::error::MTK display multi-config ioctl is not wired"
+                exit 1
+            }
+            echo "PASS: Merlin FT8719 60/90 Hz native VFP DFPS, runtime enablement and display-config exposure audit"
+        fi
+
+        # Verify the requested SPF state after Kconfig dependency resolution.
+        if [ -n "${SPECULATIVE_PAGE_FAULT+x}" ]; then
+            case "$SPECULATIVE_PAGE_FAULT" in
+                true)
+                    grep -qx 'CONFIG_SPECULATIVE_PAGE_FAULT=y' out/.config || {
+                        echo "SPF was requested enabled but Kconfig disabled it; check ARCH_HAS_PTE_SPECIAL, MMU and SMP dependencies"
+                        exit 1
+                    }
+                    grep -qx 'CONFIG_ARCH_SUPPORTS_SPECULATIVE_PAGE_FAULT=y' out/.config || {
+                        echo "ARM64 did not resolve ARCH_SUPPORTS_SPECULATIVE_PAGE_FAULT=y"; exit 1;
+                    }
+                    grep -qx 'CONFIG_ARCH_HAS_PTE_SPECIAL=y' out/.config || {
+                        echo "SPF dependency ARCH_HAS_PTE_SPECIAL is not enabled"; exit 1;
+                    }
+                    grep -qx 'CONFIG_MMU=y' out/.config || { echo "SPF dependency MMU is not enabled"; exit 1; }
+                    grep -qx 'CONFIG_SMP=y' out/.config || { echo "SPF dependency SMP is not enabled"; exit 1; }
+                    echo "PASS: resolved config has CONFIG_SPECULATIVE_PAGE_FAULT=y"
+                    ;;
+                false)
+                    grep -qx '# CONFIG_SPECULATIVE_PAGE_FAULT is not set' out/.config || {
+                        echo "SPF was requested disabled but remains enabled after olddefconfig"; exit 1;
+                    }
+                    echo "PASS: resolved config has CONFIG_SPECULATIVE_PAGE_FAULT disabled"
+                    ;;
+                *)
+                    echo "SPECULATIVE_PAGE_FAULT must be true or false"; exit 1
+                    ;;
+            esac
+        fi
+
+        # Verify the experimental timer profile after Kconfig dependency resolution.
+        if [ "${TICKRATE_1000:-false}" = "true" ]; then
+            grep -qx 'CONFIG_HZ_1000=y' out/.config || { echo "HZ=1000 was requested but Kconfig did not retain HZ_1000"; exit 1; }
+            grep -qx 'CONFIG_HZ=1000' out/.config || { echo "HZ did not resolve to 1000"; exit 1; }
+            grep -qx 'CONFIG_NO_HZ_COMMON=y' out/.config || { echo "NO_HZ_COMMON was not retained"; exit 1; }
+            grep -qx 'CONFIG_NO_HZ_IDLE=y' out/.config || { echo "NO_HZ_IDLE was not retained"; exit 1; }
+            grep -qx 'CONFIG_HIGH_RES_TIMERS=y' out/.config || { echo "HIGH_RES_TIMERS was not retained"; exit 1; }
+            grep -qx 'CONFIG_SCHED_HRTICK=y' out/.config || { echo "SCHED_HRTICK was not retained"; exit 1; }
+            echo "PASS: HZ=1000 with NO_HZ_IDLE, HIGH_RES_TIMERS and SCHED_HRTICK"
+        fi
+
+        # Verify feature fragments survived Kconfig dependency resolution.
+        if [ "${BORE_SCHEDULER:-false}" = "true" ]; then
+            if ! grep -qx 'CONFIG_SCHED_BORE=y' out/.config; then
+                echo "Resolved kernel config does not enable CONFIG_SCHED_BORE=y"
+                exit 1
+            fi
+            echo "PASS: resolved config retains CONFIG_SCHED_BORE=y"
+        fi
+
+        if [ "${DAMON_RECLAIM:-false}" = "true" ] || [ "${DAMON_LRU_SORT:-false}" = "true" ]; then
+            grep -qx 'CONFIG_DAMON=y' out/.config || { echo "DAMON core was not enabled after olddefconfig"; exit 1; }
+            grep -qx 'CONFIG_DAMON_PADDR=y' out/.config || { echo "DAMON physical backend was not enabled (check MMU/MIGRATION dependencies)"; exit 1; }
+            grep -qx 'CONFIG_IDLE_PAGE_TRACKING=y' out/.config || { echo "DAMON page-idle tracking dependency was not enabled"; exit 1; }
+            if [ "${DAMON_RECLAIM:-false}" = "true" ]; then
+                grep -qx 'CONFIG_DAMON_RECLAIM=y' out/.config || { echo "DAMON_RECLAIM was dropped by Kconfig"; exit 1; }
+            fi
+            if [ "${DAMON_LRU_SORT:-false}" = "true" ]; then
+                grep -qx 'CONFIG_DAMON_LRU_SORT=y' out/.config || { echo "DAMON_LRU_SORT was dropped by Kconfig"; exit 1; }
+            fi
+            grep -q 'damon_reclaim_pages_from_list' mm/vmscan.c || { echo "Node-safe DAMON pageout helper is missing"; exit 1; }
+            grep -q 'damon_modules_get_shared_paddr_ctx_target' mm/damon/reclaim.c || { echo "DAMON_RECLAIM is not using the shared PADDR context"; exit 1; }
+            grep -q 'damon_modules_get_shared_paddr_ctx_target' mm/damon/lru_sort.c || { echo "DAMON_LRU_SORT is not using the shared PADDR context"; exit 1; }
+            grep -q 'damon_commit_schemes_for_actions' mm/damon/core.c || { echo "Policy-scoped DAMOS scheme updates are missing"; exit 1; }
+            grep -q 'damon_modules_order_paddr_schemes' mm/damon/modules-common.c || { echo "Deterministic shared policy ordering is missing"; exit 1; }
+            grep -q 'deactivate_page_workingset(page)' mm/damon/paddr.c || { echo "Workingset-aware DAMON LRU deactivation is missing"; exit 1; }
+            grep -q 'deactivate_page_workingset' include/linux/swap.h || { echo "Workingset-aware LRU helper declaration is missing"; exit 1; }
+            grep -q 'lru_deactivate_workingset_pvecs' mm/swap.c || { echo "Dedicated workingset-preserving pagevec is missing"; exit 1; }
+            grep -q 'PageActive(page) && page_is_file_cache(page)' mm/vmscan.c || { echo "DAMON direct reclaim does not preserve active file workingset state"; exit 1; }
+            echo "PASS: shared DAMON PADDR policies, LRU ordering and workingset integration are present"
+        fi
+
+        if [ "${MGLRU:-false}" = "true" ]; then
+            grep -qx 'CONFIG_LRU_GEN=y' out/.config || { echo "MGLRU was requested but Kconfig disabled CONFIG_LRU_GEN"; exit 1; }
+            grep -qx 'CONFIG_MMU=y' out/.config || { echo "MGLRU requires MMU"; exit 1; }
+            grep -q 'lru_gen_pmd_entry' mm/vmscan.c || { echo "MGLRU PMD/PTE aging walker is missing"; exit 1; }
+            grep -q 'lru_gen_scan_mm_list' mm/vmscan.c || { echo "MGLRU address-space scanner is missing"; exit 1; }
+            grep -q 'static unsigned long isolate_lru_gen_pages' mm/vmscan.c || { echo "MGLRU generation reclaim scanner is missing"; exit 1; }
+            grep -q 'lru_gen_isolate_page(page, lruvec)' mm/vmscan.c || { echo "MGLRU generation isolation is not wired into reclaim"; exit 1; }
+            grep -q 'static inline bool lru_gen_isolate_page' include/linux/mm_inline.h || { echo "MGLRU generation-list accounting helper is missing"; exit 1; }
+            grep -q 'lru_gen_move_page_preserve_refs' include/linux/mm_inline.h || { echo "MGLRU no-swap generation rotation is missing"; exit 1; }
+            grep -q 'lru_gen_page_active' include/linux/mm_inline.h || { echo "MGLRU legacy active-state bridge is missing"; exit 1; }
+            grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
+            grep -q 'lru_gen_enabled_attr' mm/vmscan.c || { echo "MGLRU sysfs enabled status is missing"; exit 1; }
+            grep -q 'lru_gen_generations_attr' mm/vmscan.c || { echo "MGLRU generation metrics are missing"; exit 1; }
+            if grep -qx 'CONFIG_MEMCG=y' out/.config; then
+                grep -q 'root = root_mem_cgroup' mm/vmscan.c || { echo "MGLRU kswapd aging must use root_mem_cgroup with CONFIG_MEMCG"; exit 1; }
+                ! grep -q 'mem_cgroup_lruvec(pgdat, NULL)' mm/vmscan.c || { echo "MGLRU kswapd aging contains a NULL memcg lookup"; exit 1; }
+            fi
+            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks, sysfs metrics and root-memcg kswapd guard are present"
+        fi
+
+        # Verify BBR Plus and its pacing qdisc after Kconfig dependency resolution.
+        if [ -n "${TCP_BBRPLUS+x}" ]; then
+            if [ "$TCP_BBRPLUS" = "true" ]; then
+                grep -qx 'CONFIG_TCP_CONG_ADVANCED=y' out/.config || { echo "BBR Plus requires TCP_CONG_ADVANCED"; exit 1; }
+                grep -qx 'CONFIG_TCP_CONG_BBR=y' out/.config || { echo "Classic BBR support was not retained"; exit 1; }
+                grep -qx 'CONFIG_TCP_CONG_BBRPLUS=y' out/.config || { echo "BBR Plus was requested but Kconfig disabled it"; exit 1; }
+                grep -qx 'CONFIG_NET_SCH_FQ=y' out/.config || { echo "BBR Plus pacing qdisc FQ was not retained"; exit 1; }
+                grep -qx 'CONFIG_DEFAULT_FQ=y' out/.config || { echo "FQ was requested but is not the default qdisc"; exit 1; }
+                grep -qx 'CONFIG_DEFAULT_NET_SCH="fq"' out/.config || { echo "Default qdisc did not resolve to FQ"; exit 1; }
+                echo "PASS: BBR Plus and FQ pacing qdisc are enabled"
+            else
+                grep -qx '# CONFIG_TCP_CONG_BBRPLUS is not set' out/.config || { echo "BBR Plus was requested disabled but remains enabled"; exit 1; }
+                echo "PASS: optional BBR Plus disabled"
+            fi
+        fi
+
+        # Verify BBRv3 registration, default selection and FQ pacing after olddefconfig.
+        if [ -n "${TCP_BBRV3+x}" ]; then
+            case "$TCP_BBRV3" in
+                true)
+                    grep -qx 'CONFIG_TCP_CONG_BBR=y' out/.config || { echo "Classic BBR fallback was not retained"; exit 1; }
+                    grep -qx 'CONFIG_TCP_CONG_BBRV3=y' out/.config || { echo "BBRv3 was requested but Kconfig disabled it"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_BBR3=y' out/.config || { echo "BBRv3 default selection was dropped by Kconfig"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_TCP_CONG="bbr3"' out/.config || { echo "Default TCP congestion control is not bbr3"; exit 1; }
+                    grep -qx 'CONFIG_NET_SCH_FQ=y' out/.config || { echo "BBRv3 requires FQ pacing support"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_FQ=y' out/.config || { echo "FQ is not selected as the default qdisc"; exit 1; }
+                    grep -qx 'CONFIG_DEFAULT_NET_SCH="fq"' out/.config || { echo "Default qdisc did not resolve to fq"; exit 1; }
+                    echo "PASS: BBRv3 is the default TCP congestion control and FQ is the default qdisc"
+                    ;;
+                false)
+                    grep -qx '# CONFIG_TCP_CONG_BBRV3 is not set' out/.config || { echo "BBRv3 was requested disabled but remains built"; exit 1; }
+                    grep -qx '# CONFIG_DEFAULT_BBR3 is not set' out/.config || { echo "BBRv3 was requested disabled but remains selected"; exit 1; }
+                    ;;
+                *)
+                    echo "TCP_BBRV3 must be true or false"; exit 1
+                    ;;
+            esac
+        fi
+
+        # Audit the resolved Kconfig after olddefconfig, not just the input fragments.
+        if [ "${ZRAM_MULTICOMP_AUDIT:-false}" = "true" ]; then
+            bash "$GITHUB_WORKSPACE/audit-zram-multicomp.sh" "$PWD" prebuild
+        fi
+        if [ "${BORE_SCHEDULER:-false}" = "true" ]; then
+            grep -qx 'CONFIG_SCHED_BORE=y' out/.config || { echo "CONFIG_SCHED_BORE is not enabled after olddefconfig"; exit 1; }
+            grep -q 'calc_delta_bore_fair' kernel/sched/fair.c || { echo "Native BORE CFS vruntime code is missing"; exit 1; }
+            grep -q 'p->policy == SCHED_IDLE' kernel/sched/fair.c || { echo "BORE must preserve SCHED_IDLE's special load weight"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(1, u64 burst_time)' include/linux/sched.h || { echo "BORE KABI slot 1 is missing"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(2, struct {' include/linux/sched.h || { echo "BORE KABI slot 2 is missing"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(3, u32 child_burst_cnt)' include/linux/sched.h || { echo "BORE KABI slot 3 is missing"; exit 1; }
+            grep -q 'ANDROID_KABI_USE(4, u64 child_burst_last_cached)' include/linux/sched.h || { echo "BORE KABI slot 4 is missing"; exit 1; }
+            grep -q 'sched_post_fork_bore' kernel/sched/core.c || { echo "BORE fork inheritance hook is missing"; exit 1; }
+            grep -q 'write_lock_irq(&tasklist_lock)' kernel/sched/core.c || { echo "BORE fork cache updates must be serialized"; exit 1; }
+            grep -q 'child == exclude' kernel/sched/core.c || { echo "BORE direct inheritance must exclude the newly forked task"; exit 1; }
+            grep -q 'descendant == exclude' kernel/sched/core.c || { echo "BORE atavistic inheritance must exclude the newly forked task"; exit 1; }
+            grep -q 'READ_ONCE(p->state) != TASK_NEW' kernel/sched/core.c || { echo "BORE inheritance must ignore concurrent TASK_NEW children"; exit 1; }
+            grep -q 'sched_burst_penalty_scale' kernel/sysctl.c || { echo "BORE sysctl controls are missing"; exit 1; }
+            grep -q 'sched_post_fork(p);' kernel/fork.c || { echo "BORE post-fork hook is missing from copy_process"; exit 1; }
+            awk '/list_add_tail\(&p->sibling, &p->real_parent->children\);/ { linked=NR } /write_unlock_irq\(&tasklist_lock\);/ && linked && !unlocked { unlocked=NR } /sched_post_fork\(p\);/ { called=NR; if (linked && unlocked && linked < unlocked && unlocked < called) ok=1 } END { exit !ok }' kernel/fork.c || { echo "BORE post-fork inheritance must run after child linkage and tasklist unlock"; exit 1; }
+        fi
+
+
+        # Verify the cgroup/PSI compatibility backport before compiling it.
+        grep -q 'atomic_t poll_scheduled' include/linux/psi_types.h || { echo "PSI polling race guard is missing"; exit 1; }
+        grep -q 'psi_account_irqtime' kernel/sched/psi.c || { echo "PSI IRQ accounting hook is missing"; exit 1; }
+        grep -q 'cgroup_pressure_trigger_write' kernel/cgroup/cgroup.c || { echo "cgroup PSI trigger interface is missing"; exit 1; }
+        grep -q 'css_local_stat_show' include/linux/cgroup-defs.h || { echo "cgroup local-stat callback is missing"; exit 1; }
+        grep -q 'cpu_local_stat_show' kernel/sched/core.c || { echo "CPU local-stat callback is missing"; exit 1; }
+        grep -q 'cfs_burst_us' kernel/sched/core.c || { echo "legacy CPU burst ABI is missing"; exit 1; }
+        grep -q 'throttled_clock_self_time' kernel/sched/sched.h || { echo "per-cgroup local throttling accounting is missing"; exit 1; }
+        echo "PASS: cgroup/PSI source compatibility checks"
+
+        # Bootstrap generated kernel headers before starting the parallel build.
+        # bounds.h is produced by prepare and must exist before parallel compilation
+        # can consume page-flags-layout.h.
+        if [ "${{ env.USE_GCC }}" = "true" ]; then
+            make -j1 CC=gcc O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
+        else
+            make -j1 CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
+        fi
+        test -s out/include/generated/bounds.h || {
+            echo "::error::kernel prepare completed without generating out/include/generated/bounds.h"
+            exit 1
+        }
+        echo "PASS: serial prepare generated out/include/generated/bounds.h"
+
+        if [ "${{ env.ENABLE_CCACHE }}" = "true" ]; then
+            if [ "${{ env.USE_GCC }}" = "true" ]; then
+                make -j$(nproc --all) CC="ccache gcc" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            else
+                make -j$(nproc --all) CC="ccache clang" O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            fi
+        else
+            if [ "${{ env.USE_GCC }}" = "true" ]; then
+                make -j$(nproc --all) CC=gcc O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            else
+                make -j$(nproc --all) CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }}
+            fi
+        fi
+
+    - name: Audit ZRAM multicomp build output
+      if: env.ZRAM_MULTICOMP_AUDIT == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        bash "$GITHUB_WORKSPACE/audit-zram-multicomp.sh" "$PWD" postbuild
+
+    - name: Audit native BORE scheduler build objects
+      if: env.BORE_SCHEDULER == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        test -s out/kernel/sched/fair.o
+        test -s out/kernel/sched/core.o
+
+    - name: Audit MGLRU build objects
+      if: env.MGLRU == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        test -s out/mm/vmscan.o
+        test -s out/mm/swap.o
+        test -s out/mm/workingset.o
+        test -s out/mm/memcontrol.o
+        test -s out/kernel/fork.o
+        test -s out/kernel/sched/core.o
+        echo "PASS: MGLRU reclaim, swap, workingset, memcg and mm lifecycle objects compiled"
+
+    - name: Upload MGLRU symbolization files
+      if: env.MGLRU == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: mglru-symbols-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: |
+          kernel_workspace/android-kernel/out/vmlinux
+          kernel_workspace/android-kernel/out/System.map
+          kernel_workspace/android-kernel/out/.config
+        if-no-files-found: warn
+        compression-level: 1
+
+    - name: Package Android DTBO image
+      if: env.NEED_DTBO == 'true'
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        CONFIG_FILE="out/.config"
+        grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' "$CONFIG_FILE" || {
+            echo "::error::NEED_DTBO=true but CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE is not enabled"
+            exit 1
+        }
+
+        DTBO_NAMES="$(grep '^CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES=' "$CONFIG_FILE" | cut -d '"' -f 2)"
+        if [ -z "$DTBO_NAMES" ]; then
+            echo "::error::No DTBO names were resolved from out/.config"
+            exit 1
+        fi
+
+        read -r -a DTBO_NAME_ARRAY <<< "$DTBO_NAMES"
+        DTBO_INPUTS=()
+        for DTBO_NAME in "${DTBO_NAME_ARRAY[@]}"; do
+            DTBO_NAME="${DTBO_NAME%.dtbo}"
+            DTBO_PATH="out/arch/${KERNEL_ARCH}/boot/dts/${DTBO_NAME}.dtbo"
+            if [ ! -s "$DTBO_PATH" ]; then
+                echo "::error::Expected compiled overlay is missing: $DTBO_PATH"
+                exit 1
+            fi
+            DTBO_INPUTS+=("$DTBO_PATH")
+            echo "DTBO input: $DTBO_PATH"
+        done
+
+        DTBO_PAGE_SIZE="${DTBO_PAGE_SIZE:-4096}"
+        if ! [[ "$DTBO_PAGE_SIZE" =~ ^[0-9]+$ ]] || [ "$DTBO_PAGE_SIZE" -lt 512 ]; then
+            echo "::error::DTBO_PAGE_SIZE must be a valid page size in bytes"
+            exit 1
+        fi
+
+        cd "$GITHUB_WORKSPACE/kernel_workspace"
+        git clone --depth=1 https://android.googlesource.com/platform/system/libufdt dtbo-tools
+        MKDTBOIMG="$GITHUB_WORKSPACE/kernel_workspace/dtbo-tools/utils/src/mkdtboimg.py"
+        if [ ! -s "$MKDTBOIMG" ]; then
+            echo "::error::AOSP mkdtboimg.py was not found"
+            exit 1
+        fi
+
+        DTBO_IMAGE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo.img"
+        python3 "$MKDTBOIMG" create "$DTBO_IMAGE" --page_size="$DTBO_PAGE_SIZE" "${DTBO_INPUTS[@]}"
+        test -s "$DTBO_IMAGE" || {
+            echo "::error::DTBO image creation produced no output"
+            exit 1
+        }
+        python3 "$MKDTBOIMG" dump "$DTBO_IMAGE" | tee "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt"
+        grep -q 'magic = d7b7ab1e' "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt" || {
+            echo "::error::Generated file is not a valid Android DTBO table image"
+            exit 1
+        }
+        echo "PASS: Android DTBO image created with page size $DTBO_PAGE_SIZE"
+
+    - name: Check a kernel output files
+      run: |
+       cd $GITHUB_WORKSPACE/kernel_workspace
+       if [ -f android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} ]; then
+           echo "CHECK_FILE_IS_OK=true" >> $GITHUB_ENV
+       else
+           echo "Kernel output file is empty"
+           exit 1
+       fi
+       if [ ${{ env.NEED_DTBO }} = true ]; then
+           if [ -f android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img ]; then
+               echo "CHECK_DTBO_IS_OK=true" >> $GITHUB_ENV
+           else
+               echo "DTBO image is empty"
+               exit 1
+           fi
+       fi
+
+    - name: Upload ZRAM multicomp audit report
+      if: env.ZRAM_MULTICOMP_AUDIT == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: zram-multicomp-audit-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/zram-multicomp-audit/*
+        if-no-files-found: error
+
+    - name: Patch xxksu Ultra KPM
+      if: env.CHECK_FILE_IS_OK == 'true' && env.KPM_SUPPORT == 'true'
+      run: |
+        OUT_BOOT=$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot
+        mkdir $GITHUB_WORKSPACE/kernel_workspace/xxksu-Patch
+        cd $GITHUB_WORKSPACE/kernel_workspace/xxksu-Patch
+        wget ${{ env.KPM_URL }}
+        cp $OUT_BOOT/Image ./
+        cp $OUT_BOOT/dts/mediatek/mt6768.dtb ./
+        chmod +x patch_linux
+        ./patch_linux
+        mv -f oImage Image
+        gzip -k Image
+        cat Image.gz *.dtb > Image.gz-dtb
+        mv -f Image.gz-dtb $OUT_BOOT/${{ env.KERNEL_IMAGE_NAME }}
+
+    - name: Create flashable Anykernel3 zip
+      if: env.CHECK_FILE_IS_OK == 'true' && env.USE_ANYKERNEL3 == 'true'
+      run: |
+        cd $GITHUB_WORKSPACE/kernel_workspace
+        if [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.gz' ]]; then
+            wget -nv -O AnyKernel3.tar.gz ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            tar -C AnyKernel3/ -zxvf AnyKernel3.tar.gz
+            rm AnyKernel3.tar.gz
+        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.xz' ]]; then
+            wget -nv -O AnyKernel3.tar.xz ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            tar -C AnyKernel3/ -Jxvf AnyKernel3.tar.xz
+            rm AnyKernel3.tar.xz
+        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.tar.zst' ]]; then
+            wget -nv -O AnyKernel3.tar.zst ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            tar -C AnyKernel3/ -I zstd -xf AnyKernel3.tar.zst
+            rm AnyKernel3.tar.zst
+        elif [[ ${{ env.ANYKERNEL3_SOURCE }} == *'.git' ]]; then
+            git clone ${{ env.ANYKERNEL3_SOURCE }} -b ${{ env.ANYKERNEL3_BRANCH }} --depth=1 AnyKernel3
+        else
+            wget -nv -O AnyKernel3.zip ${{ env.ANYKERNEL3_SOURCE }}
+            mkdir AnyKernel3
+            unzip AnyKernel3.zip -d AnyKernel3/
+            rm AnyKernel3.zip
+        fi
+        cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} AnyKernel3/
+        if [ "${CHECK_DTBO_IS_OK:-false}" = "true" ]; then
+            cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img AnyKernel3/
+        fi
+        rm -rf AnyKernel3/.git* AnyKernel3/README.md
+
+    - name: Make boot image
+      if: env.HAVE_SOURCE_BOOT_IMAGE == 'true' && env.CHECK_FILE_IS_OK == 'true'
+      run: |
+        cd $GITHUB_WORKSPACE/kernel_workspace
+        tools/unpack_bootimg.py --boot_img boot-source.img
+        cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} out/kernel
+        tools/mkbootimg.py ${{ env.FORMAT_MKBOOTING }} -o boot.img
+        if [ -f boot.img ]; then
+            echo "MAKE_BOOT_IMAGE_IS_OK=true" >> $GITHUB_ENV
+        else
+            echo "Boot image is empty"
+            exit 1
+        fi
+
+    - name: Export kernel name from defconfig
+      run: |
+        DEFCONFIG_FILE="kernel_workspace/android-kernel/out/.config"
+        RAW_LOCALVERSION=$(grep -oP 'CONFIG_LOCALVERSION="\K[^"]+' "$DEFCONFIG_FILE" || true)
+        KERNEL_NAME=$(echo "$RAW_LOCALVERSION" | sed 's/^-//')
+        [ -z "$KERNEL_NAME" ] && KERNEL_NAME="CustomKernel"
+        echo "KERNEL_LOCALVERSION=${KERNEL_NAME}" >> $GITHUB_ENV
+
+    - name: Upload AnyKernel3
+      if: env.CHECK_FILE_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ env.ANDROID_TAG }}${{ env.KERNEL_LOCALVERSION }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/AnyKernel3/*
+
+    - name: Upload Kernel Image
+      if: env.CHECK_FILE_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:        
+        name: ${{ env.KERNEL_IMAGE_NAME }}${{ env.LOCALVERSION }}${{ env.UPLOADNAME }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }}
+
+    - name: Upload DTBO image
+      if: env.CHECK_DTBO_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: dtbo-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img
+
+    - name: Upload boot image
+      if: env.MAKE_BOOT_IMAGE_IS_OK == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: boot${{ env.LOCALVERSION }}${{ env.UPLOADNAME }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
+        path: kernel_workspace/boot.img
+ drivers/misc/mediatek/Kconfig | grep -q 'depends on MTK_FB' || {
+                echo "::error::MTK_HIGH_FRAME_RATE must depend on the MTK framebuffer driver"
+                exit 1
+            }
             grep -qx 'CONFIG_MTK_LCM=y' out/.config || {
                 echo "::error::Merlin LCM experiment requires CONFIG_MTK_LCM=y"
                 exit 1
