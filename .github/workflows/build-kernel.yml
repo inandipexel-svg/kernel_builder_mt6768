@@ -613,23 +613,23 @@ jobs:
                 exit 1
             }
             grep -q 'dfps_default_fps = 6000' "$LCM_DRIVER" || {
-                echo "::error::FT8719 default 90 Hz DFPS profile is missing"
+                echo "::error::FT8719 default 60 Hz boot profile is missing"
                 exit 1
             }
             grep -q 'dfps_params\[0\].fps = 6000' "$LCM_DRIVER" || {
-                echo "::error::FT8719 90 Hz profile is missing"
+                echo "::error::FT8719 60 Hz boot profile is missing"
                 exit 1
             }
             grep -q 'dfps_params\[1\].fps = 9000' "$LCM_DRIVER" || {
-                echo "::error::FT8719 60 Hz fallback profile is missing"
+                echo "::error::FT8719 selectable 90 Hz profile is missing"
                 exit 1
             }
             grep -q 'dfps_params\[0\].vertical_frontporch = 1366' "$LCM_DRIVER" || {
-                echo "::error::FT8719 90 Hz VFP profile is missing"
+                echo "::error::FT8719 60 Hz boot VFP profile is missing"
                 exit 1
             }
             grep -q 'dfps_params\[1\].vertical_frontporch = 120' "$LCM_DRIVER" || {
-                echo "::error::FT8719 60 Hz VFP profile is missing"
+                echo "::error::FT8719 selectable 90 Hz VFP profile is missing"
                 exit 1
             }
             grep -q 'dfps_params\[0\].PLL_CLOCK = 825' "$LCM_DRIVER" || {
@@ -640,11 +640,11 @@ jobs:
                 echo "::error::FT8719 must boot with the 60 Hz VFP fallback"
                 exit 1
             }
-            grep -q '.dfps_send_lcm_cmd = lcm_dfps_send_lcm_cmd' "$LCM_DRIVER" || {
+            grep -Fq '.dfps_send_lcm_cmd = lcm_dfps_send_lcm_cmd' "$LCM_DRIVER" || {
                 echo "::error::FT8719 native DFPS send callback is not registered"
                 exit 1
             }
-            grep -q '.dfps_need_send_cmd = lcm_dfps_need_send_cmd' "$LCM_DRIVER" || {
+            grep -Fq '.dfps_need_send_cmd = lcm_dfps_need_send_cmd' "$LCM_DRIVER" || {
                 echo "::error::FT8719 native DFPS command policy callback is not registered"
                 exit 1
             }
