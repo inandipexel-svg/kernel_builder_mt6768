@@ -664,7 +664,27 @@ jobs:
                 echo "::error::FT8719 must use native VFP-only DynFPS, not the legacy adjust_fps path"
                 exit 1
             fi
-            echo "PASS: Merlin FT8719 60/90 Hz native VFP DFPS source and Kconfig audit"
+            grep -q 'params->max_refresh_rate = 90' "$LCM_DRIVER" || {
+                echo "::error::FT8719 does not advertise the experimental 90 Hz maximum"
+                exit 1
+            }
+            grep -q 'params->min_refresh_rate = 60' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz minimum refresh fallback is missing"
+                exit 1
+            }
+            grep -q 'disp_helper_set_option(DISP_OPT_DYNAMIC_FPS, 1)' drivers/misc/mediatek/video/mt6768/videox/disp_helper.c || {
+                echo "::error::MTK runtime Dynamic FPS option is not enabled"
+                exit 1
+            }
+            grep -q 'primary_display_get_multi_configs' drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c || {
+                echo "::error::MTK display multi-config ioctl path is missing"
+                exit 1
+            }
+            grep -q 'DISP_IOCTL_GET_MULTI_CONFIGS' drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c || {
+                echo "::error::MTK display multi-config ioctl is not wired"
+                exit 1
+            }
+            echo "PASS: Merlin FT8719 60/90 Hz native VFP DFPS, runtime enablement and display-config exposure audit"
         fi
 
         # Verify the requested SPF state after Kconfig dependency resolution.
