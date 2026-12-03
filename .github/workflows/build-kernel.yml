@@ -300,8 +300,7 @@ jobs:
         # The experimental ZRAM profile adds its own isolated fragment; the normal
         # device defconfig remains unchanged.
         if [ "${ZRAM_MULTICOMP_AUDIT:-false}" = "true" ]; then
-            # Do not gate inherited feature branches by their names. The source-level
-            # audit below verifies the actual ZRAM multicomp/auto-recompress implementation.
+            # Merge the optional ZRAM multicomp profile when explicitly requested.
             MULTICOMP_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_multicomp.config"
             echo "ZRAM multicomp fragment: $MULTICOMP_CONFIG"
             ./scripts/kconfig/merge_config.sh -m -O out "$BASE_CONFIG" "$DEVICE_CONFIG" "$MULTICOMP_CONFIG"
