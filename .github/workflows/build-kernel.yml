@@ -602,6 +602,14 @@ jobs:
                 echo "::error::FT8719 Xinli driver is not selected in merlin.config"
                 exit 1
             }
+            grep -Fq 'ft8719_fhdp_dsi_vdo_xinli' out/.config || {
+                echo "::error::Resolved CONFIG_CUSTOM_KERNEL_LCM does not select the FT8719 Xinli driver"
+                exit 1
+            }
+            grep -Fqx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES="mediatek/merlin"' out/.config || {
+                echo "::error::Resolved DTBO overlay name is not mediatek/merlin"
+                exit 1
+            }
             grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' out/.config || {
                 echo "::error::Merlin DTBO image generation is not enabled"
                 exit 1
