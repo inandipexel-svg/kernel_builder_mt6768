@@ -583,7 +583,7 @@ jobs:
 
         # Fail early if the Merlin FT8719 60/90 Hz experiment is not actually
         # selected by the resolved kernel configuration and native MTK DFPS path.
-        if [ "$DEVICE" = "merlin" ] && [ "$KERNEL_SOURCE_BRANCH" = "oc/lcm" ]; then
+        if [ "$DEVICE" = "merlin" ] && [[ "$KERNEL_SOURCE_BRANCH" == "oc/lcm" || "$KERNEL_SOURCE_BRANCH" == "rgb666-experimental" ]]; then
             grep -qx 'CONFIG_MTK_HIGH_FRAME_RATE=y' out/.config || {
                 echo "::error::Merlin LCM experiment requires CONFIG_MTK_HIGH_FRAME_RATE=y"
                 exit 1
