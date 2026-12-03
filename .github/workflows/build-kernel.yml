@@ -583,6 +583,66 @@ jobs:
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=clang ${{ env.EXTRA_CMDS }} olddefconfig
         fi
 
+        # Fail early if the Merlin FT8719 60/90 Hz experiment is not actually
+        # selected by the resolved kernel configuration and native MTK DFPS path.
+        if [ "$DEVICE" = "merlin" ] && [ "$KERNEL_SOURCE_BRANCH" = "oc/lcm" ]; then
+            grep -qx 'CONFIG_MTK_HIGH_FRAME_RATE=y' out/.config || {
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_HIGH_FRAME_RATE=y"
+                exit 1
+            }
+            grep -qx 'CONFIG_MTK_LCM=y' out/.config || {
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_LCM=y"
+                exit 1
+            }
+            grep -qx 'CONFIG_MTK_FB=y' out/.config || {
+                echo "::error::Merlin LCM experiment requires CONFIG_MTK_FB=y"
+                exit 1
+            }
+            grep -Fq 'ft8719_fhdp_dsi_vdo_xinli' arch/arm64/configs/vendor/merlin.config || {
+                echo "::error::FT8719 Xinli driver is not selected in merlin.config"
+                exit 1
+            }
+            grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' out/.config || {
+                echo "::error::Merlin DTBO image generation is not enabled"
+                exit 1
+            }
+
+            LCM_DRIVER="drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_xinli/ft8719_fhdp_dsi_vdo_xinli.c"
+            test -s "$LCM_DRIVER" || {
+                echo "::error::FT8719 Xinli LCM driver source is missing"
+                exit 1
+            }
+            grep -q 'dfps_default_fps = 9000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 default 90 Hz DFPS profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].fps = 9000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 90 Hz profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[1\].fps = 6000' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz fallback profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].vertical_frontporch = 120' "$LCM_DRIVER" || {
+                echo "::error::FT8719 90 Hz VFP profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[1\].vertical_frontporch = 1366' "$LCM_DRIVER" || {
+                echo "::error::FT8719 60 Hz VFP profile is missing"
+                exit 1
+            }
+            grep -q 'dfps_params\[0\].PLL_CLOCK = 825' "$LCM_DRIVER" || {
+                echo "::error::FT8719 high-rate DSI clock profile is missing"
+                exit 1
+            }
+            if grep -Eq '^[[:space:]]*\.adjust_fps[[:space:]]*=' "$LCM_DRIVER"; then
+                echo "::error::FT8719 must use native VFP-only DynFPS, not the legacy adjust_fps path"
+                exit 1
+            fi
+            echo "PASS: Merlin FT8719 60/90 Hz native VFP DFPS source and Kconfig audit"
+        fi
+
         # Verify the requested SPF state after Kconfig dependency resolution.
         if [ -n "${SPECULATIVE_PAGE_FAULT+x}" ]; then
             case "$SPECULATIVE_PAGE_FAULT" in
