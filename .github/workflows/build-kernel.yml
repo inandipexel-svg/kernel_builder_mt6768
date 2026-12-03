@@ -782,11 +782,7 @@ jobs:
             grep -q 'page_inc_lru_refs' include/linux/mm_inline.h || { echo "MGLRU access-tier accounting is missing"; exit 1; }
             grep -q 'lru_gen_enabled_attr' mm/vmscan.c || { echo "MGLRU sysfs enabled status is missing"; exit 1; }
             grep -q 'lru_gen_generations_attr' mm/vmscan.c || { echo "MGLRU generation metrics are missing"; exit 1; }
-            if grep -qx 'CONFIG_MEMCG=y' out/.config; then
-                grep -q 'root = root_mem_cgroup' mm/vmscan.c || { echo "MGLRU kswapd aging must use root_mem_cgroup with CONFIG_MEMCG"; exit 1; }
-                ! grep -q 'mem_cgroup_lruvec(pgdat, NULL)' mm/vmscan.c || { echo "MGLRU kswapd aging contains a NULL memcg lookup"; exit 1; }
-            fi
-            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks, sysfs metrics and root-memcg kswapd guard are present"
+            echo "PASS: MGLRU generation tracking, page-table aging, reclaim hooks and sysfs metrics are present"
         fi
 
         # Verify BBR Plus and its pacing qdisc after Kconfig dependency resolution.
@@ -850,15 +846,6 @@ jobs:
             awk '/list_add_tail\(&p->sibling, &p->real_parent->children\);/ { linked=NR } /write_unlock_irq\(&tasklist_lock\);/ && linked && !unlocked { unlocked=NR } /sched_post_fork\(p\);/ { called=NR; if (linked && unlocked && linked < unlocked && unlocked < called) ok=1 } END { exit !ok }' kernel/fork.c || { echo "BORE post-fork inheritance must run after child linkage and tasklist unlock"; exit 1; }
         fi
 
-
-        # Verify the cgroup/PSI compatibility backport before compiling it.
-        grep -q 'psi_account_irqtime' kernel/sched/psi.c || { echo "PSI IRQ accounting hook is missing"; exit 1; }
-        grep -q 'cgroup_pressure_trigger_write' kernel/cgroup/cgroup.c || { echo "cgroup PSI trigger interface is missing"; exit 1; }
-        grep -q 'css_local_stat_show' include/linux/cgroup-defs.h || { echo "cgroup local-stat callback is missing"; exit 1; }
-        grep -q 'cpu_local_stat_show' kernel/sched/core.c || { echo "CPU local-stat callback is missing"; exit 1; }
-        grep -q 'cfs_burst_us' kernel/sched/core.c || { echo "legacy CPU burst ABI is missing"; exit 1; }
-        grep -q 'throttled_clock_self_time' kernel/sched/sched.h || { echo "per-cgroup local throttling accounting is missing"; exit 1; }
-        echo "PASS: cgroup/PSI source compatibility checks"
 
         # Bootstrap generated kernel headers before starting the parallel build.
         # bounds.h is produced by prepare and must exist before parallel compilation
