@@ -1,0 +1,1 @@
+Manual build trigger for the Astralis merlin workflow.
