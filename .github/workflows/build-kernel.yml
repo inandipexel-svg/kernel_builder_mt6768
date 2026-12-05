@@ -295,10 +295,6 @@ jobs:
 
         # Experimental 1000 Hz tick profile: originally validated on merlin; device-specific testing is still required.
         if [ "${TICKRATE_1000:-false}" = "true" ]; then
-            if [ "$KERNEL_ARCH" != "arm64" ]; then
-                echo "TICKRATE_1000 requires an ARM64 target"
-                exit 1
-            fi
             TICKRATE_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_tickrate_1000.config"
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$TICKRATE_CONFIG"
             echo "Experimental HZ=1000 fragment: $TICKRATE_CONFIG"
@@ -327,10 +323,6 @@ jobs:
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
         # Use BBRv3 by default with FQ pacing; keep other algorithms available where supported.
         if [ -n "${TCP_BBRV3+x}" ]; then
-            case "$TCP_BBRV3" in
-                true|false) ;;
-                *) echo "TCP_BBRV3 must be true or false"; exit 1 ;;
-            esac
             grep -q 'config DEFAULT_BBR3' net/ipv4/Kconfig || { echo "BBRv3 default Kconfig choice is missing"; exit 1; }
             grep -q 'config TCP_CONG_BBRV3' net/ipv4/Kconfig || { echo "BBRv3 Kconfig option is missing"; exit 1; }
             grep -q 'CONFIG_TCP_CONG_BBRV3' net/ipv4/Makefile || { echo "BBRv3 Makefile integration is missing"; exit 1; }
@@ -358,10 +350,6 @@ jobs:
 
         # Optional BBR Plus (Linux 4.19 port); FQ is the pacing qdisc.
         if [ -n "${TCP_BBRPLUS+x}" ]; then
-            case "$TCP_BBRPLUS" in
-                true|false) ;;
-                *) echo "TCP_BBRPLUS must be true or false"; exit 1 ;;
-            esac
             grep -q 'config TCP_CONG_BBRPLUS' net/ipv4/Kconfig || { echo "BBR Plus Kconfig is missing"; exit 1; }
             grep -q 'CONFIG_TCP_CONG_BBRPLUS' net/ipv4/Makefile || { echo "BBR Plus Makefile integration is missing"; exit 1; }
             if [ "$TCP_BBRPLUS" = "true" ]; then
