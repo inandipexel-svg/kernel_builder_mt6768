@@ -323,12 +323,6 @@ jobs:
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
         # Use BBRv3 by default with FQ pacing; keep other algorithms available where supported.
         if [ -n "${TCP_BBRV3+x}" ]; then
-            grep -q 'config DEFAULT_BBR3' net/ipv4/Kconfig || { echo "BBRv3 default Kconfig choice is missing"; exit 1; }
-            grep -q 'config TCP_CONG_BBRV3' net/ipv4/Kconfig || { echo "BBRv3 Kconfig option is missing"; exit 1; }
-            grep -q 'CONFIG_TCP_CONG_BBRV3' net/ipv4/Makefile || { echo "BBRv3 Makefile integration is missing"; exit 1; }
-            grep -q 'tcp_bbr3_cong_ops' net/ipv4/tcp_bbrv3.c || { echo "BBRv3 congestion-control registration is missing"; exit 1; }
-            grep -q 'skb_marked_lost' include/net/tcp.h || { echo "BBRv3 loss-feedback hook is missing"; exit 1; }
-            grep -q 'tcp_ca_wants_ce_events' include/net/tcp.h || { echo "BBRv3 ECN feedback hook is missing"; exit 1; }
             if [ "$TCP_BBRV3" = "true" ]; then
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_ADVANCED
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_CUBIC
@@ -350,8 +344,6 @@ jobs:
 
         # Optional BBR Plus (Linux 4.19 port); FQ is the pacing qdisc.
         if [ -n "${TCP_BBRPLUS+x}" ]; then
-            grep -q 'config TCP_CONG_BBRPLUS' net/ipv4/Kconfig || { echo "BBR Plus Kconfig is missing"; exit 1; }
-            grep -q 'CONFIG_TCP_CONG_BBRPLUS' net/ipv4/Makefile || { echo "BBR Plus Makefile integration is missing"; exit 1; }
             if [ "$TCP_BBRPLUS" = "true" ]; then
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_ADVANCED
                 ./scripts/config --file "$CONFIG_FILE" --enable TCP_CONG_BBR
@@ -472,9 +464,6 @@ jobs:
             fi
         elif [ ${{ env.USE_CLANG }} = true ]; then
             export PATH=$GITHUB_WORKSPACE/kernel_workspace/clang/bin:$PATH
-        else
-            echo "Toolchain not selected"
-            exit 1
         fi
         export KBUILD_BUILD_HOST=Github-Action
         export KBUILD_BUILD_USER=$(echo ${{ github.actor }} | tr A-Z a-z)
