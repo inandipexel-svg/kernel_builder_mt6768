@@ -528,9 +528,9 @@ jobs:
 
         read -r -a DTBO_NAME_ARRAY <<< "$DTBO_NAMES"
         DTBO_INPUTS=()
-        for DTBO_NAME in "\${DTBO_NAME_ARRAY[@]}"; do
-            DTBO_NAME="\${DTBO_NAME%.dtbo}"
-            DTBO_PATH="out/arch/\${KERNEL_ARCH}/boot/dts/\${DTBO_NAME}.dtbo"
+        for DTBO_NAME in "${DTBO_NAME_ARRAY[@]}"; do
+            DTBO_NAME="${DTBO_NAME%.dtbo}"
+            DTBO_PATH="out/arch/${KERNEL_ARCH}/boot/dts/${DTBO_NAME}.dtbo"
             if [ ! -s "$DTBO_PATH" ]; then
                 echo "::error::Expected compiled overlay is missing: $DTBO_PATH"
                 exit 1
@@ -539,7 +539,7 @@ jobs:
             echo "DTBO input: $DTBO_PATH"
         done
 
-        DTBO_PAGE_SIZE="\${DTBO_PAGE_SIZE:-2048}"
+        DTBO_PAGE_SIZE="${DTBO_PAGE_SIZE:-2048}"
         if ! [[ "$DTBO_PAGE_SIZE" =~ ^[0-9]+$ ]] || [ "$DTBO_PAGE_SIZE" -lt 512 ]; then
             echo "::error::DTBO_PAGE_SIZE must be a valid page size in bytes"
             exit 1
@@ -553,14 +553,14 @@ jobs:
             exit 1
         fi
 
-        DTBO_IMAGE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/\${KERNEL_ARCH}/boot/dtbo.img"
-        python3 "$MKDTBOIMG" create "$DTBO_IMAGE" --page_size="$DTBO_PAGE_SIZE" "\${DTBO_INPUTS[@]}"
+        DTBO_IMAGE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo.img"
+        python3 "$MKDTBOIMG" create "$DTBO_IMAGE" --page_size="$DTBO_PAGE_SIZE" "${DTBO_INPUTS[@]}"
         test -s "$DTBO_IMAGE" || {
             echo "::error::DTBO image creation produced no output"
             exit 1
         }
-        python3 "$MKDTBOIMG" dump "$DTBO_IMAGE" | tee "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/\${KERNEL_ARCH}/boot/dtbo-image-info.txt"
-        grep -q 'magic = d7b7ab1e' "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/\${KERNEL_ARCH}/boot/dtbo-image-info.txt" || {
+        python3 "$MKDTBOIMG" dump "$DTBO_IMAGE" | tee "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt"
+        grep -q 'magic = d7b7ab1e' "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/${KERNEL_ARCH}/boot/dtbo-image-info.txt" || {
             echo "::error::Generated file is not a valid Android DTBO table image"
             exit 1
         }
@@ -569,15 +569,15 @@ jobs:
     - name: Audit kernel and DTBO outputs
       run: |
         cd "$GITHUB_WORKSPACE/kernel_workspace"
-        KERNEL_IMAGE="android-kernel/out/arch/\${{ env.KERNEL_ARCH }}/boot/\${{ env.KERNEL_IMAGE_NAME }}"
+        KERNEL_IMAGE="android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }}"
         test -s "$KERNEL_IMAGE" || {
             echo "::error::Kernel image is missing or empty: $KERNEL_IMAGE"
             exit 1
         }
         echo "CHECK_FILE_IS_OK=true" >> $GITHUB_ENV
 
-        if [ "\${{ env.NEED_DTBO }}" = "true" ]; then
-            DTBO_IMAGE="android-kernel/out/arch/\${{ env.KERNEL_ARCH }}/boot/dtbo.img"
+        if [ "${{ env.NEED_DTBO }}" = "true" ]; then
+            DTBO_IMAGE="android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img"
             test -s "$DTBO_IMAGE" || {
                 echo "::error::DTBO image is missing or empty: $DTBO_IMAGE"
                 exit 1
