@@ -510,12 +510,81 @@ jobs:
         if-no-files-found: warn
         compression-level: 1
 
-    - name: Set build artifact paths
+    - name: Package Android DTBO image
+      if: env.NEED_DTBO == 'true'
       run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace/android-kernel"
+        CONFIG_FILE="out/.config"
+        grep -qx 'CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE=y' "$CONFIG_FILE" || {
+            echo "::error::NEED_DTBO=true but CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE is not enabled"
+            exit 1
+        }
+
+        DTBO_NAMES="$(grep '^CONFIG_BUILD_ARM64_DTB_OVERLAY_IMAGE_NAMES=' "$CONFIG_FILE" | cut -d '"' -f 2)"
+        if [ -z "$DTBO_NAMES" ]; then
+            echo "::error::No DTBO names were resolved from out/.config"
+            exit 1
+        fi
+
+        read -r -a DTBO_NAME_ARRAY <<< "$DTBO_NAMES"
+        DTBO_INPUTS=()
+        for DTBO_NAME in "\${DTBO_NAME_ARRAY[@]}"; do
+            DTBO_NAME="\${DTBO_NAME%.dtbo}"
+            DTBO_PATH="out/arch/\${KERNEL_ARCH}/boot/dts/\${DTBO_NAME}.dtbo"
+            if [ ! -s "$DTBO_PATH" ]; then
+                echo "::error::Expected compiled overlay is missing: $DTBO_PATH"
+                exit 1
+            fi
+            DTBO_INPUTS+=("$GITHUB_WORKSPACE/kernel_workspace/android-kernel/$DTBO_PATH")
+            echo "DTBO input: $DTBO_PATH"
+        done
+
+        DTBO_PAGE_SIZE="\${DTBO_PAGE_SIZE:-2048}"
+        if ! [[ "$DTBO_PAGE_SIZE" =~ ^[0-9]+$ ]] || [ "$DTBO_PAGE_SIZE" -lt 512 ]; then
+            echo "::error::DTBO_PAGE_SIZE must be a valid page size in bytes"
+            exit 1
+        fi
+
+        cd "$GITHUB_WORKSPACE/kernel_workspace"
+        git clone --depth=1 https://android.googlesource.com/platform/system/libufdt dtbo-tools
+        MKDTBOIMG="$GITHUB_WORKSPACE/kernel_workspace/dtbo-tools/utils/src/mkdtboimg.py"
+        if [ ! -s "$MKDTBOIMG" ]; then
+            echo "::error::AOSP mkdtboimg.py was not found"
+            exit 1
+        fi
+
+        DTBO_IMAGE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/\${KERNEL_ARCH}/boot/dtbo.img"
+        python3 "$MKDTBOIMG" create "$DTBO_IMAGE" --page_size="$DTBO_PAGE_SIZE" "\${DTBO_INPUTS[@]}"
+        test -s "$DTBO_IMAGE" || {
+            echo "::error::DTBO image creation produced no output"
+            exit 1
+        }
+        python3 "$MKDTBOIMG" dump "$DTBO_IMAGE" | tee "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/\${KERNEL_ARCH}/boot/dtbo-image-info.txt"
+        grep -q 'magic = d7b7ab1e' "$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/arch/\${KERNEL_ARCH}/boot/dtbo-image-info.txt" || {
+            echo "::error::Generated file is not a valid Android DTBO table image"
+            exit 1
+        }
+        echo "PASS: Android DTBO image created with page size $DTBO_PAGE_SIZE"
+
+    - name: Audit kernel and DTBO outputs
+      run: |
+        cd "$GITHUB_WORKSPACE/kernel_workspace"
+        KERNEL_IMAGE="android-kernel/out/arch/\${{ env.KERNEL_ARCH }}/boot/\${{ env.KERNEL_IMAGE_NAME }}"
+        test -s "$KERNEL_IMAGE" || {
+            echo "::error::Kernel image is missing or empty: $KERNEL_IMAGE"
+            exit 1
+        }
         echo "CHECK_FILE_IS_OK=true" >> $GITHUB_ENV
-        if [ "${{ env.NEED_DTBO }}" = "true" ]; then
+
+        if [ "\${{ env.NEED_DTBO }}" = "true" ]; then
+            DTBO_IMAGE="android-kernel/out/arch/\${{ env.KERNEL_ARCH }}/boot/dtbo.img"
+            test -s "$DTBO_IMAGE" || {
+                echo "::error::DTBO image is missing or empty: $DTBO_IMAGE"
+                exit 1
+            }
             echo "CHECK_DTBO_IS_OK=true" >> $GITHUB_ENV
         fi
+
 
     - name: Patch xxksu Ultra KPM
       if: env.CHECK_FILE_IS_OK == 'true' && env.KPM_SUPPORT == 'true'
@@ -561,7 +630,7 @@ jobs:
             rm AnyKernel3.zip
         fi
         cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }} AnyKernel3/
-        if [ ${{ env.CHECK_DTBO_IS_OK }} = true ]; then
+        if [ "${CHECK_DTBO_IS_OK:-false}" = "true" ]; then
             cp android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/dtbo.img AnyKernel3/
         fi
         rm -rf AnyKernel3/.git* AnyKernel3/README.md
@@ -590,12 +659,14 @@ jobs:
         path: kernel_workspace/AnyKernel3/*
 
     - name: Upload Kernel Image
+      if: env.CHECK_FILE_IS_OK == 'true'
       uses: actions/upload-artifact@v6
       with:        
         name: ${{ env.KERNEL_IMAGE_NAME }}${{ env.LOCALVERSION }}${{ env.UPLOADNAME }}-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
         path: kernel_workspace/android-kernel/out/arch/${{ env.KERNEL_ARCH }}/boot/${{ env.KERNEL_IMAGE_NAME }}
 
     - name: Upload DTBO image
+      if: env.CHECK_DTBO_IS_OK == 'true'
       uses: actions/upload-artifact@v6
       with:
         name: dtbo-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
