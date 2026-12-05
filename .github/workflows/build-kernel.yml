@@ -56,7 +56,7 @@ jobs:
         run: |
           targets=()
           if [[ "${{ github.event_name }}" == "push" ]]; then
-            # Keep branch-push validation focused: one Android 13+ xxksu build.
+            # Build the Android 13+ xxksu profile on branch pushes.
             targets+=("xxksu")
           else
             if [[ "${{ github.event.inputs.build_ksun }}" == "true" ]]; then targets+=("ksun"); fi
@@ -527,14 +527,6 @@ jobs:
         if [ "${{ env.NEED_DTBO }}" = "true" ]; then
             echo "CHECK_DTBO_IS_OK=true" >> $GITHUB_ENV
         fi
-
-    - name: Upload ZRAM multicomp audit report
-      if: env.ZRAM_MULTICOMP_AUDIT == 'true'
-      uses: actions/upload-artifact@v6
-      with:
-        name: zram-multicomp-audit-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
-        path: kernel_workspace/android-kernel/out/zram-multicomp-audit/*
-        if-no-files-found: error
 
     - name: Patch xxksu Ultra KPM
       if: env.CHECK_FILE_IS_OK == 'true' && env.KPM_SUPPORT == 'true'
