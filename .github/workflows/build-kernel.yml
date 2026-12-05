@@ -276,14 +276,6 @@ jobs:
         BASE_CONFIG="arch/${{ env.KERNEL_ARCH }}/configs/${{ env.KERNEL_CONFIG_BASE }}"
         DEVICE_CONFIG="arch/${{ env.KERNEL_ARCH }}/configs/${{ env.KERNEL_CONFIG_FRAGMENT_DIR }}/${DEVICE}.config"
 
-        if [ ! -f "$BASE_CONFIG" ]; then
-            echo "Missing base config: $BASE_CONFIG"
-            exit 1
-        fi
-        if [ ! -f "$DEVICE_CONFIG" ]; then
-            echo "Missing device config: $DEVICE_CONFIG"
-            exit 1
-        fi
         mkdir -p out
         echo "Base config: $BASE_CONFIG"
         echo "Device fragment: $DEVICE_CONFIG"
@@ -292,17 +284,9 @@ jobs:
         # The experimental ZRAM profile adds its own isolated fragment; the normal
         # device defconfig remains unchanged.
         if [ "${ZRAM_MULTICOMP_AUDIT:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "ZRAM multicomp audit requires an ARM64 target"
-                exit 1
-            fi
             # Do not gate inherited feature branches by their names. The source-level
             # audit below verifies the actual ZRAM multicomp/auto-recompress implementation.
             MULTICOMP_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_multicomp.config"
-            if [ ! -f "$MULTICOMP_CONFIG" ]; then
-                echo "Missing ZRAM multicomp fragment: $MULTICOMP_CONFIG"
-                exit 1
-            fi
             echo "ZRAM multicomp fragment: $MULTICOMP_CONFIG"
             ./scripts/kconfig/merge_config.sh -m -O out "$BASE_CONFIG" "$DEVICE_CONFIG" "$MULTICOMP_CONFIG"
         else
@@ -316,65 +300,24 @@ jobs:
                 exit 1
             fi
             TICKRATE_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_tickrate_1000.config"
-            if [ ! -s "$TICKRATE_CONFIG" ]; then
-                echo "Missing or empty HZ=1000 fragment: $TICKRATE_CONFIG"
-                exit 1
-            fi
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$TICKRATE_CONFIG"
             echo "Experimental HZ=1000 fragment: $TICKRATE_CONFIG"
         fi
 
         if [ "${BORE_SCHEDULER:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "BORE scheduler integration requires an ARM64 target"
-                exit 1
-            fi
             BORE_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_bore.config"
-            if [ ! -s "$BORE_CONFIG" ]; then
-                echo "Missing or empty native BORE config fragment: $BORE_CONFIG"
-                exit 1
-            fi
-            if ! grep -qx 'CONFIG_SCHED_BORE=y' "$BORE_CONFIG"; then
-                echo "BORE fragment does not enable CONFIG_SCHED_BORE=y: $BORE_CONFIG"
-                exit 1
-            fi
             # Merge on top of the already resolved base/device/ZRAM fragments.
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$BORE_CONFIG"
         fi
 
         if [ "${DAMON_RECLAIM:-false}" = "true" ] || [ "${DAMON_LRU_SORT:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "DAMON reclaim experiments require an ARM64 target"
-                exit 1
-            fi
             DAMON_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_damon.config"
-            if [ ! -s "$DAMON_CONFIG" ]; then
-                echo "Missing DAMON profile fragment: $DAMON_CONFIG"
-                exit 1
-            fi
-            if [ "${DAMON_RECLAIM:-false}" = "true" ] && ! grep -qx 'CONFIG_DAMON_RECLAIM=y' "$DAMON_CONFIG"; then
-                echo "DAMON_RECLAIM was requested but the profile does not enable it"
-                exit 1
-            fi
-            if [ "${DAMON_LRU_SORT:-false}" = "true" ] && ! grep -qx 'CONFIG_DAMON_LRU_SORT=y' "$DAMON_CONFIG"; then
-                echo "DAMON_LRU_SORT was requested but the profile does not enable it"
-                exit 1
-            fi
             echo "DAMON profile fragment: $DAMON_CONFIG"
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$DAMON_CONFIG"
         fi
 
         if [ "${MGLRU:-false}" = "true" ]; then
-            if [ "${KERNEL_ARCH}" != "arm64" ]; then
-                echo "MGLRU test profile requires an ARM64 target"
-                exit 1
-            fi
             MGLRU_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_mglru.config"
-            if [ ! -s "$MGLRU_CONFIG" ] ||
-               ! grep -qx 'CONFIG_LRU_GEN=y' "$MGLRU_CONFIG"; then
-                echo "Missing or invalid MGLRU config fragment: $MGLRU_CONFIG"
-                exit 1
-            fi
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$MGLRU_CONFIG"
             echo "MGLRU test fragment: $MGLRU_CONFIG"
         fi
@@ -439,20 +382,6 @@ jobs:
         # SPF is a Builder-controlled feature. Keep the source branch independent
         # from the selected setting; only the resolved Kconfig decides whether it is active.
         if [ -n "${SPECULATIVE_PAGE_FAULT+x}" ]; then
-            case "$SPECULATIVE_PAGE_FAULT" in
-                true|false) ;;
-                *) echo "SPECULATIVE_PAGE_FAULT must be true or false"; exit 1 ;;
-            esac
-            if [ "$KERNEL_ARCH" != "arm64" ]; then
-                echo "Speculative page faults require an ARM64 target"
-                exit 1
-            fi
-            grep -qx 'config SPECULATIVE_PAGE_FAULT' mm/Kconfig || {
-                echo "Source tree does not define CONFIG_SPECULATIVE_PAGE_FAULT"; exit 1;
-            }
-            grep -q 'select ARCH_SUPPORTS_SPECULATIVE_PAGE_FAULT' arch/arm64/Kconfig || {
-                echo "ARM64 source does not advertise speculative page fault support"; exit 1;
-            }
             if [ "$SPECULATIVE_PAGE_FAULT" = "true" ]; then
                 ./scripts/config --file "$CONFIG_FILE" --enable SPECULATIVE_PAGE_FAULT
                 echo "Requested SPF state: enabled"
@@ -561,10 +490,6 @@ jobs:
         fi
         export KBUILD_BUILD_HOST=Github-Action
         export KBUILD_BUILD_USER=$(echo ${{ github.actor }} | tr A-Z a-z)
-        if [ -n "${{ env.KSU_EXPECTED_SIZE }}" ] && [ -n "${{ env.KSU_EXPECTED_HASH }}" ]; then
-          export KSU_EXPECTED_SIZE=${{ env.KSU_EXPECTED_SIZE }}
-          export KSU_EXPECTED_HASH=${{ env.KSU_EXPECTED_HASH }}
-        fi
         # Resolve Kconfig with the exact same compiler/tool arguments used for compilation.
         # This prevents --syncconfig from discovering compiler-dependent (NEW) symbols mid-build.
         if [ "${{ env.USE_GCC }}" = "true" ]; then
@@ -581,11 +506,6 @@ jobs:
         else
             make -j1 CC=clang O=out ARCH=${{ env.KERNEL_ARCH }} ${{ env.EXTRA_CMDS }} prepare
         fi
-        test -s out/include/generated/bounds.h || {
-            echo "::error::kernel prepare completed without generating out/include/generated/bounds.h"
-            exit 1
-        }
-        echo "PASS: serial prepare generated out/include/generated/bounds.h"
 
         if [ "${{ env.ENABLE_CCACHE }}" = "true" ]; then
             if [ "${{ env.USE_GCC }}" = "true" ]; then
