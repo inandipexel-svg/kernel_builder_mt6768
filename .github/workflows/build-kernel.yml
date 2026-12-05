@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - Astralis
+      - sched-apex
       - astralis/cgroup-backport-validation
       - bore-scheduler
       - test/spf-419-enabled
