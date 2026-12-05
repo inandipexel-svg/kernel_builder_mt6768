@@ -312,12 +312,6 @@ jobs:
             ./scripts/kconfig/merge_config.sh -m -O out out/.config "$DAMON_CONFIG"
         fi
 
-        if [ "${MGLRU:-false}" = "true" ]; then
-            MGLRU_CONFIG="arch/${KERNEL_ARCH}/configs/vendor/mt6768_mglru.config"
-            ./scripts/kconfig/merge_config.sh -m -O out out/.config "$MGLRU_CONFIG"
-            echo "MGLRU test fragment: $MGLRU_CONFIG"
-        fi
-
         CONFIG_FILE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/.config"
 
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
@@ -498,17 +492,6 @@ jobs:
             fi
         fi
 
-    - name: Upload MGLRU symbolization files
-      if: env.MGLRU == 'true'
-      uses: actions/upload-artifact@v6
-      with:
-        name: mglru-symbols-${{ env.DEVICE }}-${{ env.BUILD_TIME }}
-        path: |
-          kernel_workspace/android-kernel/out/vmlinux
-          kernel_workspace/android-kernel/out/System.map
-          kernel_workspace/android-kernel/out/.config
-        if-no-files-found: warn
-        compression-level: 1
 
     - name: Package Android DTBO image
       if: env.NEED_DTBO == 'true'
