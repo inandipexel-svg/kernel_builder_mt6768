@@ -12,6 +12,7 @@ on:
       - test/stuff
       - asterpulse
       - astra-sched
+      - resurge-oc-test
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
