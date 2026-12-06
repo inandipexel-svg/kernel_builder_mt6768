@@ -10,6 +10,7 @@ on:
       - test/combo-lru-reclaim
       - test/samsung-oem-tuning
       - test/stuff
+      - astra-sched
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
