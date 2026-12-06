@@ -11,6 +11,7 @@ on:
       - test/samsung-oem-tuning
       - test/stuff
       - asterpulse
+      - astra-sched
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
@@ -314,6 +315,13 @@ jobs:
         fi
 
         CONFIG_FILE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/.config"
+
+        # ASTRA is an isolated experimental scheduler profile. Keep it opt-in
+        # and do not change the kernel source defconfig fragments.
+        if [ "${ASTRA_SCHEDULER:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --enable SCHED_ASTRA
+            echo "Requested ASTRA scheduler state: enabled"
+        fi
 
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
         # Use BBRv3 by default with FQ pacing; keep other algorithms available where supported.
