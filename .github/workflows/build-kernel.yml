@@ -315,6 +315,13 @@ jobs:
 
         CONFIG_FILE="$GITHUB_WORKSPACE/kernel_workspace/android-kernel/out/.config"
 
+        # ASTRA is enabled only by its isolated experimental builder profile.
+        # The normal Astralis profile leaves ASTRA disabled.
+        if [ "${ASTRA_SCHEDULER:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --enable SCHED_ASTRA
+            echo "Requested ASTRA scheduler state: enabled"
+        fi
+
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
         # Use BBRv3 by default with FQ pacing; keep other algorithms available where supported.
         if [ -n "${TCP_BBRV3+x}" ]; then
@@ -468,6 +475,13 @@ jobs:
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=gcc ${{ env.EXTRA_CMDS }} olddefconfig
         else
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=clang ${{ env.EXTRA_CMDS }} olddefconfig
+        fi
+
+        if [ "${ASTRA_SCHEDULER:-false}" = "true" ]; then
+            grep -qx 'CONFIG_SCHED_ASTRA=y' out/.config || {
+                echo "::error::ASTRA was requested but Kconfig did not resolve CONFIG_SCHED_ASTRA=y"
+                exit 1
+            }
         fi
 
         # Bootstrap generated kernel headers before starting the parallel build.
