@@ -11,6 +11,7 @@ on:
       - test/samsung-oem-tuning
       - test/stuff
       - astra-sched
+      - agn-devfreq
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
