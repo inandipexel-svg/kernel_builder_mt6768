@@ -236,10 +236,19 @@ jobs:
         git clone https://android.googlesource.com/platform/system/tools/mkbootimg tools -b master-kernel-build-2022 --depth=1
 
     - name: Download kernel source
+      uses: actions/checkout@v5
+      with:
+        repository: inandipexel-svg/Astralis_kernel_xiaomi_mt6768
+        ref: ${{ env.KERNEL_SOURCE_BRANCH }}
+        token: ${{ secrets.MIGRATION_TOKEN }}
+        path: kernel_workspace/android-kernel
+        fetch-depth: 1
+        submodules: recursive
+
+    - name: Verify kernel source revision
       run: |
-        cd $GITHUB_WORKSPACE/kernel_workspace
-        git clone --recursive ${{ env.KERNEL_SOURCE }} -b ${{ env.KERNEL_SOURCE_BRANCH }} android-kernel --depth=1
-        cd android-kernel
+        set -euo pipefail
+        cd $GITHUB_WORKSPACE/kernel_workspace/android-kernel
         ACTUAL_KERNEL_SOURCE_SHA="$(git rev-parse HEAD)"
         echo "Kernel source branch: ${KERNEL_SOURCE_BRANCH}"
         echo "Kernel source commit: ${ACTUAL_KERNEL_SOURCE_SHA}"
@@ -249,7 +258,7 @@ jobs:
             exit 1
         fi
         if [ -n "${KERNEL_SOURCE_EXPECTED_SHA:-}" ]; then
-            echo "PASS: kernel source SHA matches the experimental reclaim target"
+            echo "PASS: kernel source SHA matches the requested source revision"
         fi
 
     - name: Download source boot image
