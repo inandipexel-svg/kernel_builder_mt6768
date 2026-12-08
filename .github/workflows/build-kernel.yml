@@ -12,6 +12,7 @@ on:
       - test/stuff
       - asterpulse
       - astra-sched
+      - stable-stuff-lcm-gpu-mm
       - test-oc-clean
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
@@ -324,6 +325,12 @@ jobs:
             echo "Requested ASTRA scheduler state: enabled"
         fi
 
+        # AsterPulse is an independent CPUFreq governor; enable it from the builder profile.
+        if [ "${ASTERPULSE_GOVERNOR:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --enable CPU_FREQ_GOV_ASTERPULSE
+            echo "Requested AsterPulse governor state: enabled"
+        fi
+
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
         # Use BBRv3 by default with FQ pacing; keep other algorithms available where supported.
         if [ -n "${TCP_BBRV3+x}" ]; then
@@ -477,6 +484,19 @@ jobs:
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=gcc ${{ env.EXTRA_CMDS }} olddefconfig
         else
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=clang ${{ env.EXTRA_CMDS }} olddefconfig
+        fi
+
+        if [ "${ASTRA_SCHEDULER:-false}" = "true" ]; then
+            grep -qx 'CONFIG_SCHED_ASTRA=y' out/.config || {
+                echo "::error::ASTRA_SCHEDULER=true but CONFIG_SCHED_ASTRA did not resolve to y"
+                exit 1
+            }
+        fi
+        if [ "${ASTERPULSE_GOVERNOR:-false}" = "true" ]; then
+            grep -qx 'CONFIG_CPU_FREQ_GOV_ASTERPULSE=y' out/.config || {
+                echo "::error::ASTERPULSE_GOVERNOR=true but CONFIG_CPU_FREQ_GOV_ASTERPULSE did not resolve to y"
+                exit 1
+            }
         fi
 
         # Bootstrap generated kernel headers before starting the parallel build.
