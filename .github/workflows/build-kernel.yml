@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - bore-scheduler
-      - apex-suite-build
       - test/spf-419-enabled
       - test/spf-419-disabled
       - test/combo-lru-reclaim
@@ -240,7 +239,7 @@ jobs:
       with:
         repository: inandipexel-svg/Astralis_kernel_xiaomi_mt6768
         ref: ${{ env.KERNEL_SOURCE_BRANCH }}
-        token: ${{ secrets.MIGRATION_TOKEN }}
+        token: ${{ secrets.ASTRALIS_SOURCE_TOKEN }}
         path: kernel_workspace/android-kernel
         fetch-depth: 1
         submodules: recursive
