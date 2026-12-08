@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - bore-scheduler
+      - apex-suite-build
       - test/spf-419-enabled
       - test/spf-419-disabled
       - test/combo-lru-reclaim
