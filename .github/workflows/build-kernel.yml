@@ -324,6 +324,18 @@ jobs:
             echo "Requested ASTRA scheduler state: enabled"
         fi
 
+        # Keep the experimental VORTEX I/O scheduler and AsterPulse governor
+        # built into this Linux 4.19 image. Neither is installed as a module.
+        if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --enable MQ_IOSCHED_VORTEX
+            echo "Requested VORTEX I/O scheduler state: built-in"
+        fi
+
+        if [ "${ASTERPULSE_GOVERNOR:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --enable CPU_FREQ_GOV_ASTERPULSE
+            echo "Requested AsterPulse governor state: built-in"
+        fi
+
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
         # Use BBRv3 by default with FQ pacing; keep other algorithms available where supported.
         if [ -n "${TCP_BBRV3+x}" ]; then
