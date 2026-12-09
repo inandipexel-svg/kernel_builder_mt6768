@@ -519,6 +519,15 @@ jobs:
             fi
         fi
         if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
+            grep -q 'elevator_get(q, CONFIG_DEFAULT_IOSCHED, false)' android-kernel/block/elevator.c || {
+                echo "::error::blk-mq single-queue initialization does not honor CONFIG_DEFAULT_IOSCHED"
+                exit 1
+            }
+            if grep -q 'elevator_get(q, "adios", false)' android-kernel/block/elevator.c; then
+                echo "::error::Hardcoded ADIOS selection remains in blk-mq initialization"
+                exit 1
+            fi
+            echo "VORTEX default path audit: configured default honored by blk-mq initialization"
             grep -qx 'CONFIG_MQ_IOSCHED_VORTEX=y' out/.config || {
                 echo "::error::VORTEX I/O scheduler is not built in"
                 exit 1
