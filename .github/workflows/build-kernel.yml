@@ -324,6 +324,12 @@ jobs:
             echo "Requested ASTRA scheduler state: enabled"
         fi
 
+        # EAS performance-order domains are implemented by the MTK scheduler extension.
+        if [ "${MTK_SCHED_EXTENSION:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --enable MTK_SCHED_EXTENSION
+            echo "Requested MTK scheduler extension state: built-in"
+        fi
+
         # Keep the experimental VORTEX I/O scheduler and AsterPulse governor
         # built into this Linux 4.19 image. Neither is installed as a module.
         if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
@@ -502,6 +508,12 @@ jobs:
         fi
 
         # Verify the resolved Kconfig choices, not just the requested symbols.
+        if [ "${MTK_SCHED_EXTENSION:-false}" = "true" ]; then
+            grep -qx 'CONFIG_MTK_SCHED_EXTENSION=y' out/.config || {
+                echo "::error::MTK scheduler extension is not enabled; POD declarations would be unavailable"
+                exit 1
+            }
+        fi
         if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
             grep -qx 'CONFIG_MQ_IOSCHED_VORTEX=y' out/.config || {
                 echo "::error::VORTEX I/O scheduler is not built in"
