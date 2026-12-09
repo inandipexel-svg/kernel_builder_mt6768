@@ -484,7 +484,7 @@ jobs:
         # APEX build identity embedded by Kbuild in kernel version metadata.
         # This identifies the build profile; it does not claim a physical HIVE runner.
         export KBUILD_BUILD_USER=a03corerooted-dev-ctrl
-        export KBUILD_BUILD_HOST=PANGU-BUILD-SERVER
+        export KBUILD_BUILD_HOST=pangu-build-component-kernel-483216-m7q2p-c8v4n-x5k9d
         # Resolve Kconfig with the exact same compiler/tool arguments used for compilation.
         # This prevents --syncconfig from discovering compiler-dependent (NEW) symbols mid-build.
         if [ "${{ env.USE_GCC }}" = "true" ]; then
