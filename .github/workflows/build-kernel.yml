@@ -328,12 +328,20 @@ jobs:
         # built into this Linux 4.19 image. Neither is installed as a module.
         if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
             ./scripts/config --file "$CONFIG_FILE" --enable MQ_IOSCHED_VORTEX
-            echo "Requested VORTEX I/O scheduler state: built-in"
+            # Selecting the driver alone does not change the Kconfig choice.
+            # Explicitly replace the inherited ADIOS default with VORTEX.
+            ./scripts/config --file "$CONFIG_FILE" --disable DEFAULT_ADIOS
+            ./scripts/config --file "$CONFIG_FILE" --enable DEFAULT_VORTEX
+            echo "Requested VORTEX I/O scheduler state: built-in and default"
         fi
 
         if [ "${ASTERPULSE_GOVERNOR:-false}" = "true" ]; then
             ./scripts/config --file "$CONFIG_FILE" --enable CPU_FREQ_GOV_ASTERPULSE
-            echo "Requested AsterPulse governor state: built-in"
+            # The inherited defconfig selects schedutil; select AsterPulse in
+            # the CPUFreq default-governor choice instead of merely building it.
+            ./scripts/config --file "$CONFIG_FILE" --disable CPU_FREQ_DEFAULT_GOV_SCHEDUTIL
+            ./scripts/config --file "$CONFIG_FILE" --enable CPU_FREQ_DEFAULT_GOV_ASTERPULSE
+            echo "Requested AsterPulse governor state: built-in and default"
         fi
 
         # Optional BBRv3 backport as an independent algorithm; classic BBR stays separate.
@@ -491,6 +499,32 @@ jobs:
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=gcc ${{ env.EXTRA_CMDS }} olddefconfig
         else
             make O=out ARCH=${{ env.KERNEL_ARCH }} CC=clang ${{ env.EXTRA_CMDS }} olddefconfig
+        fi
+
+        # Verify the resolved Kconfig choices, not just the requested symbols.
+        if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
+            grep -qx 'CONFIG_MQ_IOSCHED_VORTEX=y' out/.config || {
+                echo "::error::VORTEX I/O scheduler is not built in"
+                exit 1
+            }
+            grep -qx 'CONFIG_DEFAULT_VORTEX=y' out/.config || {
+                echo "::error::VORTEX is not the selected default I/O scheduler"
+                exit 1
+            }
+            grep -qx 'CONFIG_DEFAULT_IOSCHED="vortex"' out/.config || {
+                echo "::error::Resolved default I/O scheduler string is not vortex"
+                exit 1
+            }
+        fi
+        if [ "${ASTERPULSE_GOVERNOR:-false}" = "true" ]; then
+            grep -qx 'CONFIG_CPU_FREQ_GOV_ASTERPULSE=y' out/.config || {
+                echo "::error::AsterPulse governor is not built in"
+                exit 1
+            }
+            grep -qx 'CONFIG_CPU_FREQ_DEFAULT_GOV_ASTERPULSE=y' out/.config || {
+                echo "::error::AsterPulse is not the selected default CPUFreq governor"
+                exit 1
+            }
         fi
 
         # Bootstrap generated kernel headers before starting the parallel build.
