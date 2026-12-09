@@ -324,10 +324,10 @@ jobs:
             echo "Requested ASTRA scheduler state: enabled"
         fi
 
-        # EAS performance-order domains are implemented by the MTK scheduler extension.
-        if [ "${MTK_SCHED_EXTENSION:-false}" = "true" ]; then
-            ./scripts/config --file "$CONFIG_FILE" --enable MTK_SCHED_EXTENSION
-            echo "Requested MTK scheduler extension state: built-in"
+        # ASTRA uses its own task-placement policy; disable the vendor POD scheduler extension.
+        if [ "${ASTRA_SCHEDULER:-false}" = "true" ]; then
+            ./scripts/config --file "$CONFIG_FILE" --disable MTK_SCHED_EXTENSION
+            echo "Requested MTK scheduler extension state: disabled for ASTRA"
         fi
 
         # Keep the experimental VORTEX I/O scheduler and AsterPulse governor
@@ -508,11 +508,15 @@ jobs:
         fi
 
         # Verify the resolved Kconfig choices, not just the requested symbols.
-        if [ "${MTK_SCHED_EXTENSION:-false}" = "true" ]; then
-            grep -qx 'CONFIG_MTK_SCHED_EXTENSION=y' out/.config || {
-                echo "::error::MTK scheduler extension is not enabled; POD declarations would be unavailable"
+        if [ "${ASTRA_SCHEDULER:-false}" = "true" ]; then
+            grep -qx 'CONFIG_SCHED_ASTRA=y' out/.config || {
+                echo "::error::ASTRA scheduler is not enabled"
                 exit 1
             }
+            if grep -qx 'CONFIG_MTK_SCHED_EXTENSION=y' out/.config; then
+                echo "::error::MTK scheduler extension must be disabled for ASTRA"
+                exit 1
+            fi
         fi
         if [ "${VORTEX_IOSCHEDULER:-false}" = "true" ]; then
             grep -qx 'CONFIG_MQ_IOSCHED_VORTEX=y' out/.config || {
