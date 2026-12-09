@@ -1,2 +1,3 @@
 Manual build trigger for the Astralis merlin workflow.
 Build trigger: compile Astralis vortex-test-lcm (FT8719 60/90 Hz) with VORTEX I/O, AsterPulse and ASTRA enabled.
+Build trigger: verify resolved VORTEX and AsterPulse default Kconfig selections after olddefconfig.
