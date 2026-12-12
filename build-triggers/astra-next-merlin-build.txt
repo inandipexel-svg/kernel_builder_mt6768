@@ -1,0 +1,9 @@
+AstraNext EEVDF build trigger
+
+Target: merlin
+Builder branch: astra-EEVDF
+Kernel source: inandipexel-svg/Astralis_kernel_xiaomi_mt6768
+Kernel source branch: astra-next
+Profile: xxksu (push workflow)
+
+This file exists only to trigger the configured push build. It does not modify kernel source or claim runtime validation. The SMP/cgroup balancing issue remains pending real-device boot and stress testing.
