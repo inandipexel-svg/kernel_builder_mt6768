@@ -13,6 +13,7 @@ on:
       - asterpulse
       - astra-sched
       - vortex
+      - astra-EEVDF
     paths-ignore:
       - '.github/workflows/build-kernel.yml'
   workflow_dispatch:
