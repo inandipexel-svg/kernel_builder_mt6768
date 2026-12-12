@@ -6,4 +6,8 @@ Kernel source: inandipexel-svg/Astralis_kernel_xiaomi_mt6768
 Kernel source branch: astra-next
 Profile: xxksu (push workflow)
 
-This file exists only to trigger the configured push build. It does not modify kernel source or claim runtime validation. The SMP/cgroup balancing issue remains pending real-device boot and stress testing.
+Trigger purpose: validate the AstraNext compile-integration fixes:
+- Rename AstraNext identifiers that collided with the kernel current macro.
+- Compile the legacy CFS prefetch fallback only when CONFIG_SCHED_ASTRA is disabled.
+
+This file exists only to trigger the configured push build. It does not modify kernel source or claim runtime validation. SMP/cgroup balancing and all runtime behavior still require successful build, device boot, and stress testing.
